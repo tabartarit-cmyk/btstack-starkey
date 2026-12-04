@@ -8,6 +8,7 @@
 //  - la minuterie audio appelle audio_tick_1ms() (signal de test).
 // Le reste (SM, GATT client, gestion des deux appareils) est identique.
 #include <cstdio>
+#include <cstring>
 
 #include <btstack.h>
 #include <pico/time.h>
@@ -80,6 +81,45 @@ static void add_bonded_to_fal()
 namespace win
 {
 bool forget_pairings = false;
+bool scan_all = false;
+
+// ---- diagnostic du scan ---------------------------------------------------
+static unsigned scan_reports = 0;
+static unsigned scan_ha_reports = 0;
+static bd_addr_t seen_addrs[128];
+static int seen_count = 0;
+
+static bool is_new_addr(const bd_addr_t a)
+{
+    for (int i = 0; i < seen_count; ++i) {
+        if (std::memcmp(seen_addrs[i], a, 6) == 0) return false;
+    }
+    if (seen_count < 128) {
+        std::memcpy(seen_addrs[seen_count++], a, 6);
+    }
+    return true;
+}
+
+static void note_scan_report(const AdvertisingReport& r)
+{
+    ++scan_reports;
+    if (r.is_hearing_aid) ++scan_ha_reports;
+    if (scan_all && is_new_addr(r.address)) {
+        std::printf("scan: %s type=%u rssi=%d nom=\"%s\"%s\n", bd_addr_to_str(r.address),
+                    (unsigned)r.address_type, (int)(int8_t)r.rssi, r.name.c_str(),
+                    r.is_hearing_aid ? "  <-- ASHA" : "");
+    }
+}
+
+static btstack_timer_source_t stats_timer = {};
+static void stats_timer_handler(btstack_timer_source_t* timer)
+{
+    btstack_run_loop_set_timer(timer, 5000);
+    btstack_run_loop_add_timer(timer);
+    // is_new_addr() ne compte que si --scan-all ; on compte toujours les rapports
+    std::printf("[scan] %u publicites recues, dont %u ASHA\n", scan_reports, scan_ha_reports);
+    std::fflush(stdout);
+}
 
 static btstack_timer_source_t shutdown_timer = {};
 
@@ -181,6 +221,10 @@ static void delay_start_timer_handler([[maybe_unused]] btstack_timer_source_t *t
     btstack_run_loop_add_timer(&auto_pair_timer);
 
     HearingAid::start_scan();
+
+    btstack_run_loop_set_timer_handler(&win::stats_timer, &win::stats_timer_handler);
+    btstack_run_loop_set_timer(&win::stats_timer, 5000);
+    btstack_run_loop_add_timer(&win::stats_timer);
 }
 
 static void hci_event_handler(PACKET_HANDLER_PARAMS)
@@ -223,6 +267,7 @@ static void hci_event_handler(PACKET_HANDLER_PARAMS)
                 report = AdvertisingReport(packet, false);
             }
 
+            win::note_scan_report(report);
             if (HearingAid::is_addr_connected(report.address)) return;
             HearingAid::on_ad_report(report);
             break;

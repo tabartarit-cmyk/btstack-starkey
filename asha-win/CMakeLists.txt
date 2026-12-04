@@ -29,22 +29,7 @@ set(BT_3RD
     "${BTSTACK_ROOT}/3rd-party/micro-ecc/uECC.c"
     "${BTSTACK_ROOT}/3rd-party/rijndael/rijndael.c")
 
-add_library(btstack STATIC ${BT_CORE} ${BT_BLE} ${BT_WIN} ${BT_3RD})
-target_include_directories(btstack PUBLIC
-    "${CMAKE_CURRENT_SOURCE_DIR}/config"
-    "${BTSTACK_ROOT}/src"
-    "${BTSTACK_ROOT}/src/ble"
-    "${BTSTACK_ROOT}/src/classic"
-    "${BTSTACK_ROOT}/platform/embedded"
-    "${BTSTACK_ROOT}/platform/posix"
-    "${BTSTACK_ROOT}/platform/windows"
-    "${BTSTACK_ROOT}/3rd-party/micro-ecc"
-    "${BTSTACK_ROOT}/3rd-party/rijndael"
-    "${BTSTACK_ROOT}/chipset/zephyr")
-target_compile_options(btstack PRIVATE -w)
-
-# ---- Code ASHA du Pico + colle Windows --------------------------------------
-add_executable(asha-win
+set(ASHA_SOURCES
     src/hearing_aid.cpp
     src/gatt_server.cpp
     src/asha_audio.c
@@ -58,11 +43,39 @@ add_executable(asha-win
     win/shim_impl.cpp
     win/usb_settings_win.cpp)
 
-target_include_directories(asha-win PRIVATE
-    "${CMAKE_CURRENT_SOURCE_DIR}/shim"
-    "${CMAKE_CURRENT_SOURCE_DIR}/src"
-    "${CMAKE_CURRENT_SOURCE_DIR}/lib"
-    "${CMAKE_CURRENT_SOURCE_DIR}/win")
-target_link_libraries(asha-win PRIVATE btstack etl::etl setupapi winusb winmm)
-target_compile_options(asha-win PRIVATE -Wall -Wno-unused-function)
-target_link_options(asha-win PRIVATE -static -static-libgcc -static-libstdc++)
+# Construit BTstack + l'application. "suffix" distingue les variantes ;
+# les arguments suivants sont des definitions de compilation.
+function(add_asha_variant suffix)
+    add_library(btstack${suffix} STATIC ${BT_CORE} ${BT_BLE} ${BT_WIN} ${BT_3RD})
+    target_include_directories(btstack${suffix} PUBLIC
+        "${CMAKE_CURRENT_SOURCE_DIR}/config"
+        "${BTSTACK_ROOT}/src"
+        "${BTSTACK_ROOT}/src/ble"
+        "${BTSTACK_ROOT}/src/classic"
+        "${BTSTACK_ROOT}/platform/embedded"
+        "${BTSTACK_ROOT}/platform/posix"
+        "${BTSTACK_ROOT}/platform/windows"
+        "${BTSTACK_ROOT}/3rd-party/micro-ecc"
+        "${BTSTACK_ROOT}/3rd-party/rijndael"
+        "${BTSTACK_ROOT}/chipset/zephyr")
+    target_compile_options(btstack${suffix} PRIVATE -w)
+
+    add_executable(asha-win${suffix} ${ASHA_SOURCES})
+    target_include_directories(asha-win${suffix} PRIVATE
+        "${CMAKE_CURRENT_SOURCE_DIR}/shim"
+        "${CMAKE_CURRENT_SOURCE_DIR}/src"
+        "${CMAKE_CURRENT_SOURCE_DIR}/lib"
+        "${CMAKE_CURRENT_SOURCE_DIR}/win")
+    target_link_libraries(asha-win${suffix} PRIVATE btstack${suffix} etl::etl setupapi winusb winmm)
+    target_compile_options(asha-win${suffix} PRIVATE -Wall -Wno-unused-function)
+    target_link_options(asha-win${suffix} PRIVATE -static -static-libgcc -static-libstdc++)
+    if(ARGN)
+        target_compile_definitions(btstack${suffix} PUBLIC ${ARGN})
+        target_compile_definitions(asha-win${suffix} PRIVATE ${ARGN})
+    endif()
+endfunction()
+
+# Comme le firmware Pico : scan LE etendu
+add_asha_variant("")
+# Diagnostic : scan LE classique (controleurs dont le scan etendu ne remonte rien)
+add_asha_variant("-legacyscan" ASHA_NO_EXT_ADV)

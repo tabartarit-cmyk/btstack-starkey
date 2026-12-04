@@ -98,12 +98,13 @@ static void usage()
     std::printf(
         "asha-win : envoi ASHA vers aides auditives via une cle USB (WinUSB)\n"
         "\n"
-        "  asha-win.exe [--tone [POURCENT]] [--forget]\n"
+        "  asha-win.exe [--tone [POURCENT]] [--forget] [--scan-all]\n"
         "\n"
         "  --tone [N]  envoie un signal de test 440 Hz tres faible. N (0-100,\n"
         "              defaut 30) simule la position du curseur de volume.\n"
         "              Sans cette option, aucun son n'est envoye (phase 1).\n"
-        "  --forget    oublie les appairages enregistres et rescanne.\n");
+        "  --forget    oublie les appairages enregistres et rescanne.\n"
+        "  --scan-all  affiche toutes les publicites BLE recues (diagnostic).\n");
 }
 
 int main(int argc, char** argv)
@@ -116,6 +117,8 @@ int main(int argc, char** argv)
             if (i + 1 < argc && argv[i + 1][0] >= '0' && argv[i + 1][0] <= '9') {
                 tone_percent = std::atoi(argv[++i]);
             }
+        } else if (!std::strcmp(argv[i], "--scan-all")) {
+            asha::win::scan_all = true;
         } else if (!std::strcmp(argv[i], "--forget")) {
             asha::win::forget_pairings = true;
         } else {

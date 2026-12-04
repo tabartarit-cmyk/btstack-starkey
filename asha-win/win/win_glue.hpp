@@ -13,6 +13,9 @@ void audio_tick_1ms();
 // de volume Windows simulee, 0..100.
 void set_tone(bool on, int percent);
 
+// Option --scan-all : affiche toutes les publicites recues (diagnostic).
+extern bool scan_all;
+
 // Option --forget : oublier les appairages au demarrage.
 extern bool forget_pairings;
 

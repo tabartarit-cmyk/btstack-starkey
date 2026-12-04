@@ -7,17 +7,24 @@ Le son n'est pas encore capture : par defaut, **aucun son n'est envoye**.
 ## Compilation
 
 Via GitHub Actions (`.github/workflows/build-asha-win.yml`) : MinGW-w64, pas
-Visual Studio. L'executable `asha-win.exe` est telecharge depuis l'artefact
-`asha-win-windows`. Le dossier doit se trouver a la racine du depot BTstack.
+Visual Studio. Deux executables sont produits dans l'artefact `asha-win-windows` :
+
+- `asha-win.exe` : scan LE etendu, comme le firmware Pico ;
+- `asha-win-legacyscan.exe` : scan LE classique, a essayer si le premier ne recoit
+  aucune publicite.
+
+Le dossier `asha-win/` doit se trouver a la racine du depot BTstack.
 
 ## Utilisation
 
     asha-win.exe                  phase 1 : connexion seulement, pas de son
+    asha-win.exe --scan-all       affiche toutes les publicites BLE recues (diagnostic)
     asha-win.exe --forget         oublie les appairages enregistres
     asha-win.exe --tone [N]       signal de test 440 Hz tres faible (phase 2)
 
 La cle doit utiliser le pilote WinUSB (Zadig). Branchez-la, lancez le
 programme, mettez les aides en mode appairage. Ctrl-C arrete proprement.
+Toutes les 5 s, une ligne `[scan]` indique combien de publicites sont recues.
 Les appairages sont enregistres dans `btstack_<adresse>.tlv` (dossier courant).
 Un journal HCI complet est ecrit dans `hci_dump.pklg` (lisible avec Wireshark).
 
