@@ -1,0 +1,51 @@
+name: Build asha_probe (Windows)
+
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - 'example/asha_probe.c'
+      - 'example/CMakeLists.txt'
+      - 'port/windows-winusb/**'
+      - '.github/workflows/build-probe.yml'
+
+jobs:
+  build:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      # Ajoute asha_probe a la liste des exemples LE si ce n'est pas deja fait
+      - name: Declarer asha_probe dans example/CMakeLists.txt
+        shell: pwsh
+        run: |
+          $f = 'example/CMakeLists.txt'
+          $c = Get-Content $f -Raw
+          if ($c -notmatch 'asha_probe') {
+            $c = $c -replace 'set\(EXAMPLES_LE_ONLY', "set(EXAMPLES_LE_ONLY`n`tasha_probe"
+            Set-Content $f $c -NoNewline
+            Write-Host 'asha_probe ajoute a EXAMPLES_LE_ONLY'
+          } else {
+            Write-Host 'asha_probe deja present'
+          }
+
+      - name: Configurer
+        shell: pwsh
+        run: >
+          cmake -S port/windows-winusb -B build
+          -DCMAKE_POLICY_DEFAULT_CMP0091=NEW
+          -DCMAKE_MSVC_RUNTIME_LIBRARY=MultiThreaded
+
+      - name: Compiler asha_probe
+        shell: pwsh
+        run: cmake --build build --config Release --target asha_probe
+
+      - name: Verifier le resultat
+        shell: pwsh
+        run: Get-ChildItem build -Recurse -Filter asha_probe.exe
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: asha_probe-windows
+          path: build/Release/asha_probe.exe
+          if-no-files-found: error
