@@ -1,0 +1,163 @@
+// Point d'entree Windows : equivalent de main.c (port windows-winusb de BTstack,
+// (c) BlueKitchen GmbH, usage personnel / non commercial) + initialisation ASHA.
+#include <windows.h>
+#include <mmsystem.h>
+
+#include <cstdint>
+#include <cstdio>
+#include <cstdlib>
+#include <cstring>
+
+#include "btstack_config.h"
+
+extern "C" {
+#include "ble/le_device_db_tlv.h"
+#include "btstack_debug.h"
+#include "btstack_event.h"
+#include "btstack_memory.h"
+#include "btstack_run_loop.h"
+#include "btstack_run_loop_windows.h"
+#include "btstack_stdin.h"
+#include "btstack_stdin_windows.h"
+#include "btstack_tlv_windows.h"
+#include "hal_led.h"
+#include "hci.h"
+#include "hci_dump.h"
+#include "hci_dump_windows_fs.h"
+#include "hci_transport.h"
+#include "hci_transport_usb.h"
+}
+
+#include "asha_audio.h"
+#include "hearing_aid.hpp"
+#include "win_glue.hpp"
+
+namespace asha
+{
+// Deux objets HearingAid (gauche / droite), comme dans main.cpp du Pico.
+HearingAid ha_1 = HearingAid();
+HearingAid ha_2 = HearingAid();
+} // namespace asha
+
+#define TLV_DB_PATH_PREFIX "btstack_"
+#define TLV_DB_PATH_POSTFIX ".tlv"
+
+static btstack_packet_callback_registration_t hci_event_callback_registration;
+static char tlv_db_path[100];
+static const btstack_tlv_t* tlv_impl;
+static btstack_tlv_windows_t tlv_context;
+static bd_addr_t local_addr;
+static bool shutdown_triggered = false;
+
+static void packet_handler(uint8_t packet_type, uint16_t, uint8_t* packet, uint16_t)
+{
+    if (packet_type != HCI_EVENT_PACKET) return;
+    if (hci_event_packet_get_type(packet) != BTSTACK_EVENT_STATE) return;
+    switch (btstack_event_state_get_state(packet)) {
+        case HCI_STATE_WORKING:
+            gap_local_bd_addr(local_addr);
+            std::printf("BTstack up and running on %s.\n", bd_addr_to_str(local_addr));
+            btstack_strcpy(tlv_db_path, sizeof(tlv_db_path), TLV_DB_PATH_PREFIX);
+            btstack_strcat(tlv_db_path, sizeof(tlv_db_path), bd_addr_to_str_with_delimiter(local_addr, '-'));
+            btstack_strcat(tlv_db_path, sizeof(tlv_db_path), TLV_DB_PATH_POSTFIX);
+            tlv_impl = btstack_tlv_windows_init_instance(&tlv_context, tlv_db_path);
+            btstack_tlv_set_instance(tlv_impl, &tlv_context);
+            le_device_db_tlv_configure(tlv_impl, &tlv_context);
+            break;
+        case HCI_STATE_OFF:
+            btstack_tlv_windows_deinit(&tlv_context);
+            if (!shutdown_triggered) break;
+            btstack_stdin_reset();
+            std::printf("Au revoir.\n");
+            std::exit(0);
+            break;
+        default:
+            break;
+    }
+}
+
+static void trigger_shutdown(void)
+{
+    if (shutdown_triggered) {
+        std::printf("Ctrl-C a nouveau : arret immediat.\n");
+        std::exit(1);
+    }
+    std::printf("Ctrl-C : arret propre (ACP Stop, deconnexion)...\n");
+    shutdown_triggered = true;
+    asha::win::request_shutdown();
+}
+
+static int led_state = 0;
+extern "C" void hal_led_toggle(void)
+{
+    led_state = 1 - led_state;
+}
+
+static void usage()
+{
+    std::printf(
+        "asha-win : envoi ASHA vers aides auditives via une cle USB (WinUSB)\n"
+        "\n"
+        "  asha-win.exe [--tone [POURCENT]] [--forget]\n"
+        "\n"
+        "  --tone [N]  envoie un signal de test 440 Hz tres faible. N (0-100,\n"
+        "              defaut 30) simule la position du curseur de volume.\n"
+        "              Sans cette option, aucun son n'est envoye (phase 1).\n"
+        "  --forget    oublie les appairages enregistres et rescanne.\n");
+}
+
+int main(int argc, char** argv)
+{
+    bool tone = false;
+    int tone_percent = 30;
+    for (int i = 1; i < argc; ++i) {
+        if (!std::strcmp(argv[i], "--tone")) {
+            tone = true;
+            if (i + 1 < argc && argv[i + 1][0] >= '0' && argv[i + 1][0] <= '9') {
+                tone_percent = std::atoi(argv[++i]);
+            }
+        } else if (!std::strcmp(argv[i], "--forget")) {
+            asha::win::forget_pairings = true;
+        } else {
+            usage();
+            return std::strcmp(argv[i], "--help") == 0 ? 0 : 2;
+        }
+    }
+
+    // Prevent stdout buffering
+    std::setvbuf(stdout, NULL, _IONBF, 0);
+
+    // Minuteries de 1 ms : indispensable pour la cadence audio de 20 ms.
+    timeBeginPeriod(1);
+
+    std::printf("asha-win : BTstack/windows-winusb\n");
+
+    asha_audio_init();
+    asha::win::set_tone(tone, tone_percent);
+    if (tone) {
+        std::printf("Signal de test 440 Hz active (curseur simule : %d %%).\n", tone_percent);
+    }
+
+    btstack_memory_init();
+    btstack_run_loop_init(btstack_run_loop_windows_get_instance());
+
+    // journal HCI au format PacketLogger (lisible avec Wireshark)
+    const char* pklg_path = "hci_dump.pklg";
+    hci_dump_windows_fs_open(pklg_path, HCI_DUMP_PACKETLOGGER);
+    hci_dump_init(hci_dump_windows_fs_get_instance());
+    std::printf("Packet Log: %s\n", pklg_path);
+
+    hci_init(hci_transport_usb_instance(), NULL);
+
+    // doit etre enregistre AVANT les gestionnaires ASHA (configure le TLV)
+    hci_event_callback_registration.callback = &packet_handler;
+    hci_add_event_handler(&hci_event_callback_registration);
+
+    btstack_stdin_windows_init();
+    btstack_stdin_window_register_ctrl_c_callback(&trigger_shutdown);
+
+    asha::win::bt_setup();
+
+    btstack_run_loop_execute();
+    return 0;
+}

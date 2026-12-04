@@ -1,0 +1,37 @@
+# asha-win — phase 1
+
+Portage Windows du code Bluetooth de **Pico-ASHA-Starkey** (scan, appairage,
+connexion des deux appareils, canal L2CAP ASHA) sur BTstack + cle USB WinUSB.
+Le son n'est pas encore capture : par defaut, **aucun son n'est envoye**.
+
+## Compilation
+
+Via GitHub Actions (`.github/workflows/build-asha-win.yml`) : MinGW-w64, pas
+Visual Studio. L'executable `asha-win.exe` est telecharge depuis l'artefact
+`asha-win-windows`. Le dossier doit se trouver a la racine du depot BTstack.
+
+## Utilisation
+
+    asha-win.exe                  phase 1 : connexion seulement, pas de son
+    asha-win.exe --forget         oublie les appairages enregistres
+    asha-win.exe --tone [N]       signal de test 440 Hz tres faible (phase 2)
+
+La cle doit utiliser le pilote WinUSB (Zadig). Branchez-la, lancez le
+programme, mettez les aides en mode appairage. Ctrl-C arrete proprement.
+Les appairages sont enregistres dans `btstack_<adresse>.tlv` (dossier courant).
+Un journal HCI complet est ecrit dans `hci_dump.pklg` (lisible avec Wireshark).
+
+## Ce qui vient du Pico
+
+`src/` et `lib/` sont les fichiers du depot Pico-ASHA-Starkey, inchanges sauf
+`asha_audio.c` (ajout de `#include <stdint.h>`). `shim/` remplace quelques
+en-tetes du SDK Pico. `win/` contient la colle : point d'entree, journal console
+a la place de la liaison serie, reglages persistants, signal de test.
+Licence : voir LICENCE (Pico-ASHA-Starkey) ; BTstack est sous licence BlueKitchen
+(usage personnel / non commercial).
+
+## Securite
+
+Les aides auditives recoivent un son : testez toujours avec un volume
+tres bas, aides hors des oreilles pour le premier essai avec `--tone`.
+Sans `--tone`, aucun son n'est envoye.
