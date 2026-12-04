@@ -116,25 +116,25 @@ static void packet_handler(uint8_t packet_type, uint16_t channel, uint8_t *packe
                     lmp_subversion = (uint16_t)(rp[7] | (rp[8] << 8));
                     manufacturer = (uint16_t)(rp[5] | (rp[6] << 8));
                 }
-                send_next();
+                if (step == 1) send_next();
             } else if (HCI_EVENT_IS_COMMAND_COMPLETE(packet, hci_le_read_local_supported_features)) {
                 if (rp[0] == 0) {
                     for (int i = 0; i < 8; i++) le_features[i] = rp[1 + i];
                 }
-                send_next();
+                if (step == 2) send_next();
             } else if (HCI_EVENT_IS_COMMAND_COMPLETE(packet, hci_le_read_buffer_size)) {
                 /* status(1) le_acl_len(2) le_acl_num(1) */
                 if (rp[0] == 0) {
                     le_acl_len = (uint16_t)(rp[1] | (rp[2] << 8));
                     le_acl_num = rp[3];
                 }
-                send_next();
+                if (step == 3) send_next();
             } else if (HCI_EVENT_IS_COMMAND_COMPLETE(packet, hci_le_read_maximum_data_length)) {
                 /* status(1) maxTxOctets(2) maxTxTime(2) maxRxOctets(2) maxRxTime(2) */
                 if (rp[0] == 0) {
                     max_tx_octets = (uint16_t)(rp[1] | (rp[2] << 8));
                 }
-                send_next();
+                if (step == 4) send_next();
             }
             break;
         }
