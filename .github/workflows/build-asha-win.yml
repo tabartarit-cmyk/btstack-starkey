@@ -22,6 +22,7 @@ jobs:
           update: false
           install: >-
             git
+            curl
             mingw-w64-x86_64-gcc
             mingw-w64-x86_64-cmake
             mingw-w64-x86_64-ninja
@@ -32,10 +33,19 @@ jobs:
       - name: Compiler
         run: cmake --build build
 
+      - name: Rassembler les fichiers (firmware Realtek de linux-firmware)
+        run: |
+          mkdir -p dist
+          cp build/asha-win.exe build/asha-win-legacyscan.exe dist/
+          for f in rtl8761bu_fw rtl8761bu_config; do
+            curl -fL --retry 3 -o "dist/$f" "https://gitlab.com/kernel-firmware/linux-firmware/-/raw/main/rtl_bt/$f.bin" \
+            || curl -fL --retry 3 -o "dist/$f" "https://git.kernel.org/pub/scm/linux/kernel/git/firmware/linux-firmware.git/plain/rtl_bt/$f.bin" \
+            || echo "ATTENTION: telechargement impossible pour $f"
+          done
+          ls -la dist
+
       - uses: actions/upload-artifact@v4
         with:
           name: asha-win-windows
-          path: |
-            build/asha-win.exe
-            build/asha-win-legacyscan.exe
+          path: dist/*
           if-no-files-found: error
