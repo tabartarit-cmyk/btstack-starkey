@@ -35,5 +35,7 @@ jobs:
       - uses: actions/upload-artifact@v4
         with:
           name: asha-win-windows
-          path: build/asha-win.exe
+          path: |
+            build/asha-win.exe
+            build/asha-win-legacyscan.exe
           if-no-files-found: error
