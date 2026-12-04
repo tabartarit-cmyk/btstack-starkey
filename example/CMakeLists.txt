@@ -40,6 +40,7 @@ set(EXAMPLES_CLASSIC_ONLY
 # List of Examples that only use Bluetooth LE
 
 set(EXAMPLES_LE_ONLY
+	asha_probe
 	ancs_client_demo
 	att_delayed_response   
 	gap_le_advertisements  
