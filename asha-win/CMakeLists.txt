@@ -26,6 +26,7 @@ list(REMOVE_ITEM BT_BLE "${BTSTACK_ROOT}/src/ble/le_device_db_memory.c")
 file(GLOB BT_WIN  "${BTSTACK_ROOT}/platform/windows/*.c")
 list(REMOVE_ITEM BT_WIN "${BTSTACK_ROOT}/platform/windows/btstack_uart_block_windows.c")
 set(BT_3RD
+    "${BTSTACK_ROOT}/chipset/realtek/btstack_chipset_realtek.c"
     "${BTSTACK_ROOT}/3rd-party/micro-ecc/uECC.c"
     "${BTSTACK_ROOT}/3rd-party/rijndael/rijndael.c")
 
@@ -57,7 +58,8 @@ function(add_asha_variant suffix)
         "${BTSTACK_ROOT}/platform/windows"
         "${BTSTACK_ROOT}/3rd-party/micro-ecc"
         "${BTSTACK_ROOT}/3rd-party/rijndael"
-        "${BTSTACK_ROOT}/chipset/zephyr")
+        "${BTSTACK_ROOT}/chipset/zephyr"
+        "${BTSTACK_ROOT}/chipset/realtek")
     target_compile_options(btstack${suffix} PRIVATE -w)
 
     add_executable(asha-win${suffix} ${ASHA_SOURCES})

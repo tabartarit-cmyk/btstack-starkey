@@ -13,6 +13,7 @@
 extern "C" {
 #include "ble/le_device_db_tlv.h"
 #include "btstack_debug.h"
+#include "btstack_chipset_realtek.h"
 #include "btstack_event.h"
 #include "btstack_memory.h"
 #include "btstack_run_loop.h"
@@ -93,6 +94,30 @@ extern "C" void hal_led_toggle(void)
     led_state = 1 - led_state;
 }
 
+// Cle Realtek sans firmware : la puce tourne sur sa ROM et ne remonte aucune
+// publicite. Si les fichiers `rtl8761bu_fw` et `rtl8761bu_config` (ceux de
+// linux-firmware, sans l'extension .bin) sont dans le dossier courant, BTstack
+// les envoie a la puce au demarrage, comme le fait le pilote Windows.
+static bool setup_realtek_firmware()
+{
+    FILE* f = std::fopen("rtl8761bu_fw", "rb");
+    if (!f) {
+        std::printf("Realtek: fichier rtl8761bu_fw absent, pas de chargement de firmware.\n");
+        return false;
+    }
+    std::fclose(f);
+    // La cle (TP-Link, VID 0x37ad) n'est pas dans la table USB de BTstack.
+    // On utilise l'identifiant generique du RTL8761BU : meme ROM (LMP 0x8761,
+    // HCI rev 0x000b). BTstack verifie ensuite la version lue dans la puce.
+    btstack_chipset_realtek_set_product_id(0x8771);
+    btstack_chipset_realtek_set_firmware_folder_path(".");
+    btstack_chipset_realtek_set_config_folder_path(".");
+    hci_set_chipset(btstack_chipset_realtek_instance());
+    hci_enable_custom_pre_init();
+    std::printf("Realtek: chargement du firmware active (rtl8761bu_fw).\n");
+    return true;
+}
+
 static void usage()
 {
     std::printf(
@@ -104,12 +129,14 @@ static void usage()
         "              defaut 30) simule la position du curseur de volume.\n"
         "              Sans cette option, aucun son n'est envoye (phase 1).\n"
         "  --forget    oublie les appairages enregistres et rescanne.\n"
-        "  --scan-all  affiche toutes les publicites BLE recues (diagnostic).\n");
+        "  --scan-all  affiche toutes les publicites BLE recues (diagnostic).\n"
+        "  --no-firmware  ne pas charger le firmware Realtek meme s'il est present.\n");
 }
 
 int main(int argc, char** argv)
 {
     bool tone = false;
+    bool use_firmware = true;
     int tone_percent = 30;
     for (int i = 1; i < argc; ++i) {
         if (!std::strcmp(argv[i], "--tone")) {
@@ -117,6 +144,8 @@ int main(int argc, char** argv)
             if (i + 1 < argc && argv[i + 1][0] >= '0' && argv[i + 1][0] <= '9') {
                 tone_percent = std::atoi(argv[++i]);
             }
+        } else if (!std::strcmp(argv[i], "--no-firmware")) {
+            use_firmware = false;
         } else if (!std::strcmp(argv[i], "--scan-all")) {
             asha::win::scan_all = true;
         } else if (!std::strcmp(argv[i], "--forget")) {
@@ -151,6 +180,10 @@ int main(int argc, char** argv)
     std::printf("Packet Log: %s\n", pklg_path);
 
     hci_init(hci_transport_usb_instance(), NULL);
+
+    if (use_firmware) {
+        setup_realtek_firmware();
+    }
 
     // doit etre enregistre AVANT les gestionnaires ASHA (configure le TLV)
     hci_event_callback_registration.callback = &packet_handler;

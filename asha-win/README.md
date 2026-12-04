@@ -13,6 +13,12 @@ Visual Studio. Deux executables sont produits dans l'artefact `asha-win-windows`
 - `asha-win-legacyscan.exe` : scan LE classique, a essayer si le premier ne recoit
   aucune publicite.
 
+L'artefact contient aussi `rtl8761bu_fw` et `rtl8761bu_config` (firmware Realtek
+telecharge depuis linux-firmware, redistribuable). Gardez-les **dans le meme dossier
+que l'executable** : au demarrage, le programme les envoie a la puce (comme le fait le
+pilote Windows). Sans ces fichiers, la puce reste sur sa ROM. `--no-firmware`
+desactive ce chargement.
+
 Le dossier `asha-win/` doit se trouver a la racine du depot BTstack.
 
 ## Utilisation
