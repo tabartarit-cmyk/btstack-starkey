@@ -1,6 +1,14 @@
-// Source audio de la phase 1/2 : signal de test optionnel.
+// Source audio de la phase 2 : signal de test optionnel.
 // (La capture du son Windows viendra en phase 3.)
+//
+// L'audio est cadence sur l'horloge reelle : la minuterie de BTstack sous
+// Windows se reveille environ toutes les 1,5 ms et non toutes les 1 ms, donc
+// produire 1 ms de son par reveil donnerait un flux a ~64 % du temps reel.
+// On produit a chaque reveil autant de millisecondes que le temps ecoule.
 #include <cmath>
+#include <cstdio>
+
+#include <pico/time.h>
 
 #include "asha_audio.h"
 #include "win_glue.hpp"
@@ -10,9 +18,14 @@ namespace asha::win
 static bool tone_on = false;
 static double phase = 0.0;
 
-// 440 Hz a -30 dBFS environ : volontairement faible.
+// 440 Hz a -22 dBFS environ ; le niveau final depend du curseur simule.
 static constexpr double tone_freq = 440.0;
-static constexpr double tone_amp = 1000.0;
+static constexpr double tone_amp = 2500.0;
+
+static uint64_t start_us = 0;
+static uint64_t produced_ms = 0;
+static uint64_t last_report_ms = 0;
+static unsigned max_catch_up = 0;
 
 void set_tone(bool on, int percent)
 {
@@ -21,15 +34,13 @@ void set_tone(bool on, int percent)
     if (percent < 0) percent = 0;
     if (percent > 100) percent = 100;
     // Simule la position du curseur de volume Windows : 0 % = minimum
-    // (silence), 100 % = maximum. Valeur par defaut choisie par main().
+    // (silence), 100 % = maximum.
     const int16_t v = (int16_t)(ASHA_WIN_RANGE_MIN * (100 - percent) / 100);
     asha_audio_set_curr_usb_vol(v, v, v);
 }
 
-void audio_tick_1ms()
+static void produce_1ms()
 {
-    if (!tone_on) return;
-
     struct PCMStereoSample buf[ASHA_PCM_PACKET_SIZE];
     const double step = 2.0 * M_PI * tone_freq / 16000.0;
     for (unsigned i = 0; i < ASHA_PCM_PACKET_SIZE; ++i) {
@@ -42,5 +53,37 @@ void audio_tick_1ms()
     asha_audio_set_pcm_streaming_enabled(true);
     asha_audio_set_silence_ms(0);
     asha_audio_encode_1ms_pcm(buf, ASHA_PCM_PACKET_SIZE);
+}
+
+void audio_tick_1ms()
+{
+    if (!tone_on) return;
+
+    const uint64_t now = time_us_64();
+    if (start_us == 0) {
+        start_us = now;
+        produced_ms = 0;
+    }
+    const uint64_t due_ms = (now - start_us) / 1000;
+
+    // Trop de retard (> 100 ms) : on saute plutot que d'envoyer une rafale.
+    if (due_ms > produced_ms + 100) {
+        produced_ms = due_ms - 1;
+    }
+    unsigned n = 0;
+    while (produced_ms < due_ms && n < 40) {
+        produce_1ms();
+        ++produced_ms;
+        ++n;
+    }
+    if (n > max_catch_up) max_catch_up = n;
+
+    if (produced_ms >= last_report_ms + 5000) {
+        std::printf("[audio] %llu ms produits en %.1f s (rattrapage max %u ms)\n",
+                    (unsigned long long)produced_ms, (double)(now - start_us) / 1e6, max_catch_up);
+        std::fflush(stdout);
+        last_report_ms = produced_ms;
+        max_catch_up = 0;
+    }
 }
 } // namespace asha::win
