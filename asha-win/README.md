@@ -27,12 +27,18 @@ Le dossier `asha-win/` doit se trouver a la racine du depot BTstack.
     asha-win.exe --scan-all       affiche toutes les publicites BLE recues (diagnostic)
     asha-win.exe --forget         oublie les appairages enregistres
     asha-win.exe --tone [N]       signal de test 440 Hz tres faible (phase 2)
+    asha-win.exe --le-acl-len N   force la taille des fragments ACL LE (essai : 251)
 
 La cle doit utiliser le pilote WinUSB (Zadig). Branchez-la, lancez le
 programme, mettez les aides en mode appairage. Ctrl-C arrete proprement.
 Toutes les 5 s, une ligne `[scan]` indique combien de publicites sont recues.
 Les appairages sont enregistres dans `btstack_<adresse>.tlv` (dossier courant).
 Un journal HCI complet est ecrit dans `hci_dump.pklg` (lisible avec Wireshark).
+
+## Patch de BTstack
+
+`CMakeLists.txt` copie `src/hci.c` dans le dossier de compilation et y ajoute une ligne
+(variable `asha_le_acl_len_override`, option `--le-acl-len`). Le depot BTstack n'est pas modifie.
 
 ## Ce qui vient du Pico
 

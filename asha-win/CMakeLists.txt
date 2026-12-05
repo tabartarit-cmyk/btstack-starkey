@@ -25,6 +25,22 @@ file(GLOB BT_BLE  "${BTSTACK_ROOT}/src/ble/*.c")
 list(REMOVE_ITEM BT_BLE "${BTSTACK_ROOT}/src/ble/le_device_db_memory.c")
 file(GLOB BT_WIN  "${BTSTACK_ROOT}/platform/windows/*.c")
 list(REMOVE_ITEM BT_WIN "${BTSTACK_ROOT}/platform/windows/btstack_uart_block_windows.c")
+# --- hci.c patche : permet de forcer la taille des fragments ACL LE ---------
+# Le firmware Realtek annonce des tampons de 27 octets seulement, ce qui oblige
+# a decouper chaque paquet ASHA (165 octets) en 7 fragments. L'option
+# --le-acl-len N de asha-win remplace cette taille (variable asha_le_acl_len_override).
+file(READ "${BTSTACK_ROOT}/src/hci.c" HCI_C_ORIG)
+string(REPLACE
+    "hci_stack->le_acl_packets_total_num = packet[8];"
+    "hci_stack->le_acl_packets_total_num = packet[8];\n            { extern uint16_t asha_le_acl_len_override; if (asha_le_acl_len_override) { hci_stack->le_data_packets_length = asha_le_acl_len_override; } }"
+    HCI_C_PATCHED "${HCI_C_ORIG}")
+if(NOT HCI_C_PATCHED MATCHES "asha_le_acl_len_override")
+    message(FATAL_ERROR "Patch de hci.c impossible : motif introuvable (version de BTstack differente ?)")
+endif()
+file(WRITE "${CMAKE_BINARY_DIR}/patched/hci.c" "${HCI_C_PATCHED}")
+list(REMOVE_ITEM BT_CORE "${BTSTACK_ROOT}/src/hci.c")
+list(APPEND BT_CORE "${CMAKE_BINARY_DIR}/patched/hci.c")
+
 set(BT_3RD
     "${BTSTACK_ROOT}/chipset/realtek/btstack_chipset_realtek.c"
     "${BTSTACK_ROOT}/3rd-party/micro-ecc/uECC.c"
