@@ -12,6 +12,7 @@ struct CaptureOptions {
     std::string device_filter;      // sous-chaine du nom du peripherique de rendu ("" = defaut)
     int fixed_volume_percent = -1;  // >= 0 : volume fixe, curseur Windows ignore
     int max_volume_percent = 70;    // plafond du curseur (securite)
+    bool follow_mute = false;       // vrai : le muet Windows du peripherique coupe aussi les aides
 };
 
 struct CaptureStats {
@@ -34,6 +35,10 @@ bool capture_pull_1ms(PCMStereoSample* buf);
 // Thread principal : vrai si le volume ASHA a change ; usb_vol recoit la valeur
 // a donner a asha_audio_set_curr_usb_vol().
 bool capture_get_volume(int16_t* usb_vol);
+
+// Reglage en direct (touches + / - / m) : passe en volume manuel.
+void capture_adjust_volume(int delta_percent);
+void capture_toggle_mute();
 
 CaptureStats capture_take_stats();
 } // namespace asha::win

@@ -94,6 +94,17 @@ static void trigger_shutdown(void)
     asha::win::request_shutdown();
 }
 
+// Touches pendant la capture : + / - volume (2 % par pression), m muet.
+static void key_handler(char c)
+{
+    switch (c) {
+        case '+': case '=': asha::win::capture_adjust_volume(2); break;
+        case '-': case '_': asha::win::capture_adjust_volume(-2); break;
+        case 'm': case 'M': asha::win::capture_toggle_mute(); break;
+        default: break;
+    }
+}
+
 static int led_state = 0;
 extern "C" void hal_led_toggle(void)
 {
@@ -143,6 +154,8 @@ static void usage()
         "              Le volume ASHA suit le curseur Windows de ce peripherique.\n"
         "  --volume N  avec --capture : volume fixe N %% (ignore le curseur Windows).\n"
         "  --max-volume N  plafond du curseur, en %% (defaut 70).\n"
+        "  --follow-mute   le muet Windows du peripherique coupe aussi les aides.\n"
+        "  Pendant la capture : touches + / - (volume), m (muet), Ctrl-C (quitter).\n"
         "  --list-devices  liste les peripheriques de rendu et quitte.\n");
 }
 
@@ -166,6 +179,8 @@ int main(int argc, char** argv)
             if (i + 1 < argc && std::strncmp(argv[i + 1], "--", 2) != 0) {
                 cap_opts.device_filter = argv[++i];
             }
+        } else if (!std::strcmp(argv[i], "--follow-mute")) {
+            cap_opts.follow_mute = true;
         } else if (!std::strcmp(argv[i], "--volume") && i + 1 < argc) {
             cap_opts.fixed_volume_percent = std::atoi(argv[++i]);
         } else if (!std::strcmp(argv[i], "--max-volume") && i + 1 < argc) {
@@ -240,6 +255,10 @@ int main(int argc, char** argv)
 
     btstack_stdin_windows_init();
     btstack_stdin_window_register_ctrl_c_callback(&trigger_shutdown);
+    if (capture) {
+        btstack_stdin_setup(&key_handler);
+        std::printf("Touches : + / - volume, m muet, Ctrl-C quitter.\n");
+    }
 
     asha::win::bt_setup();
 

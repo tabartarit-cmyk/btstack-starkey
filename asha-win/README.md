@@ -31,6 +31,7 @@ Le dossier `asha-win/` doit se trouver a la racine du depot BTstack.
     asha-win.exe --capture [NOM]  envoie le son Windows (loopback WASAPI) vers les aides
     asha-win.exe --capture --volume N     volume fixe N % (ignore le curseur Windows)
     asha-win.exe --capture --max-volume N plafond du curseur (defaut 70 %)
+    asha-win.exe --capture --follow-mute  le muet Windows coupe aussi les aides
     asha-win.exe --le-acl-len N   force la taille des fragments ACL LE (essai : 251)
 
 La cle doit utiliser le pilote WinUSB (Zadig). Branchez-la, lancez le
@@ -64,6 +65,11 @@ l'envoie aux aides. Le volume ASHA suit le curseur Windows de ce peripherique ; 
 demarre muet et est plafonne a 70 % par defaut. Windows continue de jouer le son sur le
 peripherique capture : choisissez un peripherique que vous n'ecoutez pas (sortie HDMI
 d'un ecran sans haut-parleurs, haut-parleurs debranches) ou un cable audio virtuel.
+
+Pendant la capture : touches `+` / `-` (volume, 2 % par pression, dans la limite du
+plafond), `m` (muet). Le muet Windows du peripherique est ignore par defaut (on peut
+ainsi couper les haut-parleurs sans couper les aides) ; `--follow-mute` le reprend.
+Chaque changement de volume est affiche (`[volume] ...`).
 
 ## Securite
 

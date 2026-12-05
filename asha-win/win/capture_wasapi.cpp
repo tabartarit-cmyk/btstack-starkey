@@ -69,7 +69,10 @@ std::atomic<bool> g_stop{false};
 std::atomic<bool> g_ready{false};
 std::atomic<bool> g_failed{false};
 std::atomic<int> g_volume_milli{0};   // curseur du peripherique, 0..1000
-std::atomic<int> g_mute{1};           // muet tant que le volume n'est pas lu
+std::atomic<int> g_mute{0};           // muet Windows du peripherique
+std::atomic<bool> g_slider_valid{false};  // le curseur a ete lu au moins une fois
+std::atomic<int> g_manual_percent{-1};    // >= 0 : volume manuel (option --volume ou touches)
+std::atomic<int> g_manual_mute{0};        // muet commande au clavier
 std::atomic<unsigned> g_underruns{0};
 std::atomic<unsigned> g_overruns{0};
 HANDLE g_thread = nullptr;
@@ -194,12 +197,10 @@ DWORD WINAPI capture_thread(LPVOID)
 
     if (g_opts.fixed_volume_percent < 0) {
         if (FAILED(dev->Activate(k_IID_IAudioEndpointVolume, CLSCTX_ALL, nullptr, (void**)&epv))) {
-            std::printf("Capture audio : volume du peripherique illisible, volume fixe a 0 %% (utilisez --volume)\n");
+            std::printf("Capture audio : curseur du peripherique illisible, volume manuel a 50 %% (touches + / -)\n");
+            g_manual_percent = 50;
             epv = nullptr;
         }
-    } else {
-        g_volume_milli = g_opts.fixed_volume_percent * 10;
-        g_mute = 0;
     }
 
     {
@@ -256,6 +257,7 @@ DWORD WINAPI capture_thread(LPVOID)
                 if (SUCCEEDED(epv->GetMasterVolumeLevelScalar(&sc)) && SUCCEEDED(epv->GetMute(&mute))) {
                     g_volume_milli = (int)std::lround(sc * 1000.0f);
                     g_mute = mute ? 1 : 0;
+                    g_slider_valid = true;
                 }
             }
         }
@@ -308,6 +310,9 @@ void list_render_devices()
 bool capture_start(CaptureOptions const& opts)
 {
     g_opts = opts;
+    g_manual_percent = opts.fixed_volume_percent;
+    g_manual_mute = 0;
+    g_slider_valid = false;
     g_stop = false;
     g_ready = false;
     g_failed = false;
@@ -367,20 +372,49 @@ bool capture_pull_1ms(PCMStereoSample* buf)
 bool capture_get_volume(int16_t* usb_vol)
 {
     static int last = 0x7fffffff;
-    int milli = g_volume_milli.load();
+    const int manual = g_manual_percent.load();
+    int milli;
+    bool muted;
+    const char* source;
+    if (manual >= 0) {
+        milli = manual * 10;
+        muted = g_manual_mute.load() != 0;
+        source = "manuel";
+    } else if (!g_slider_valid.load()) {
+        milli = 0;           // curseur pas encore lu : muet par securite
+        muted = true;
+        source = "attente du curseur";
+    } else {
+        milli = g_volume_milli.load();
+        muted = g_manual_mute.load() != 0 || (g_opts.follow_mute && g_mute.load() != 0);
+        source = "curseur Windows";
+    }
     const int cap = g_opts.max_volume_percent * 10;
     if (milli > cap) milli = cap;
     if (milli < 0) milli = 0;
-    int v;
-    if (g_mute.load()) {
-        v = ASHA_USB_VOL_MUTE;
-    } else {
-        v = (int)((long)ASHA_WIN_RANGE_MIN * (1000 - milli) / 1000);
-    }
+    const int v = muted ? (int)ASHA_USB_VOL_MUTE : (int)((long)ASHA_WIN_RANGE_MIN * (1000 - milli) / 1000);
     if (v == last) return false;
     last = v;
+    std::printf("[volume] %s : %d %%%s (plafond %d %%)\n", source, milli / 10, muted ? ", MUET" : "",
+                g_opts.max_volume_percent);
+    std::fflush(stdout);
     *usb_vol = (int16_t)v;
     return true;
+}
+
+void capture_adjust_volume(int delta_percent)
+{
+    int cur = g_manual_percent.load();
+    if (cur < 0) cur = g_volume_milli.load() / 10;   // part de la position du curseur
+    cur += delta_percent;
+    if (cur > g_opts.max_volume_percent) cur = g_opts.max_volume_percent;
+    if (cur < 0) cur = 0;
+    g_manual_percent = cur;
+}
+
+void capture_toggle_mute()
+{
+    g_manual_mute = g_manual_mute.load() ? 0 : 1;
 }
 
 CaptureStats capture_take_stats()
