@@ -53,6 +53,7 @@ set(ASHA_SOURCES
     lib/g722/g722_encode.cc
     win/asha_bt_win.cpp
     win/audio_win.cpp
+    win/capture_wasapi.cpp
     win/comm_win.cpp
     win/led_win.cpp
     win/main_win.cpp
@@ -84,7 +85,7 @@ function(add_asha_variant suffix)
         "${CMAKE_CURRENT_SOURCE_DIR}/src"
         "${CMAKE_CURRENT_SOURCE_DIR}/lib"
         "${CMAKE_CURRENT_SOURCE_DIR}/win")
-    target_link_libraries(asha-win${suffix} PRIVATE btstack${suffix} etl::etl setupapi winusb winmm)
+    target_link_libraries(asha-win${suffix} PRIVATE btstack${suffix} etl::etl setupapi winusb winmm ole32)
     target_compile_options(asha-win${suffix} PRIVATE -Wall -Wno-unused-function)
     target_link_options(asha-win${suffix} PRIVATE -static -static-libgcc -static-libstdc++)
     if(ARGN)

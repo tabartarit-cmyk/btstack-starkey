@@ -27,6 +27,10 @@ Le dossier `asha-win/` doit se trouver a la racine du depot BTstack.
     asha-win.exe --scan-all       affiche toutes les publicites BLE recues (diagnostic)
     asha-win.exe --forget         oublie les appairages enregistres
     asha-win.exe --tone [N]       signal de test 440 Hz tres faible (phase 2)
+    asha-win.exe --list-devices   liste les peripheriques de rendu Windows
+    asha-win.exe --capture [NOM]  envoie le son Windows (loopback WASAPI) vers les aides
+    asha-win.exe --capture --volume N     volume fixe N % (ignore le curseur Windows)
+    asha-win.exe --capture --max-volume N plafond du curseur (defaut 70 %)
     asha-win.exe --le-acl-len N   force la taille des fragments ACL LE (essai : 251)
 
 La cle doit utiliser le pilote WinUSB (Zadig). Branchez-la, lancez le
@@ -51,6 +55,15 @@ en-tetes du SDK Pico. `win/` contient la colle : point d'entree, journal console
 a la place de la liaison serie, reglages persistants, signal de test.
 Licence : voir LICENCE (Pico-ASHA-Starkey) ; BTstack est sous licence BlueKitchen
 (usage personnel / non commercial).
+
+## Capture du son (phase 3)
+
+`--capture` recupere ce que Windows envoie a un peripherique de rendu (le peripherique
+par defaut, ou celui dont le nom contient NOM), le reechantillonne en 16 kHz stereo et
+l'envoie aux aides. Le volume ASHA suit le curseur Windows de ce peripherique ; il
+demarre muet et est plafonne a 70 % par defaut. Windows continue de jouer le son sur le
+peripherique capture : choisissez un peripherique que vous n'ecoutez pas (sortie HDMI
+d'un ecran sans haut-parleurs, haut-parleurs debranches) ou un cable audio virtuel.
 
 ## Securite
 

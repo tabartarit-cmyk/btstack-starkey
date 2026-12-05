@@ -30,6 +30,7 @@ extern "C" {
 }
 
 #include "asha_audio.h"
+#include "capture_win.hpp"
 #include "hearing_aid.hpp"
 #include "win_glue.hpp"
 
@@ -73,6 +74,7 @@ static void packet_handler(uint8_t packet_type, uint16_t, uint8_t* packet, uint1
             btstack_tlv_windows_deinit(&tlv_context);
             if (!shutdown_triggered) break;
             btstack_stdin_reset();
+            asha::win::capture_stop();
             std::printf("Au revoir.\n");
             std::exit(0);
             break;
@@ -127,7 +129,7 @@ static void usage()
     std::printf(
         "asha-win : envoi ASHA vers aides auditives via une cle USB (WinUSB)\n"
         "\n"
-        "  asha-win.exe [--tone [POURCENT]] [--forget] [--scan-all] [--le-acl-len N]\n"
+        "  asha-win.exe [--capture [NOM]] [--tone [POURCENT]] [--forget] [--scan-all] [--le-acl-len N]\n"
         "\n"
         "  --tone [N]  envoie un signal de test 440 Hz tres faible. N (0-100,\n"
         "              defaut 30) simule la position du curseur de volume.\n"
@@ -135,13 +137,21 @@ static void usage()
         "  --forget    oublie les appairages enregistres et rescanne.\n"
         "  --scan-all  affiche toutes les publicites BLE recues (diagnostic).\n"
         "  --no-firmware  ne pas charger le firmware Realtek meme s'il est present.\n"
-        "  --le-acl-len N  force la taille des fragments ACL LE (essai : 251).\n");
+        "  --le-acl-len N  force la taille des fragments ACL LE (essai : 251).\n"
+        "  --capture [NOM] envoie le son Windows (loopback WASAPI) du peripherique de\n"
+        "              rendu dont le nom contient NOM (defaut : peripherique par defaut).\n"
+        "              Le volume ASHA suit le curseur Windows de ce peripherique.\n"
+        "  --volume N  avec --capture : volume fixe N %% (ignore le curseur Windows).\n"
+        "  --max-volume N  plafond du curseur, en %% (defaut 70).\n"
+        "  --list-devices  liste les peripheriques de rendu et quitte.\n");
 }
 
 int main(int argc, char** argv)
 {
     bool tone = false;
     bool use_firmware = true;
+    asha::win::CaptureOptions cap_opts;
+    bool capture = false;
     int tone_percent = 30;
     for (int i = 1; i < argc; ++i) {
         if (!std::strcmp(argv[i], "--tone")) {
@@ -151,6 +161,18 @@ int main(int argc, char** argv)
             }
         } else if (!std::strcmp(argv[i], "--le-acl-len") && i + 1 < argc) {
             asha_le_acl_len_override = (uint16_t)std::atoi(argv[++i]);
+        } else if (!std::strcmp(argv[i], "--capture")) {
+            capture = true;
+            if (i + 1 < argc && std::strncmp(argv[i + 1], "--", 2) != 0) {
+                cap_opts.device_filter = argv[++i];
+            }
+        } else if (!std::strcmp(argv[i], "--volume") && i + 1 < argc) {
+            cap_opts.fixed_volume_percent = std::atoi(argv[++i]);
+        } else if (!std::strcmp(argv[i], "--max-volume") && i + 1 < argc) {
+            cap_opts.max_volume_percent = std::atoi(argv[++i]);
+        } else if (!std::strcmp(argv[i], "--list-devices")) {
+            asha::win::list_render_devices();
+            return 0;
         } else if (!std::strcmp(argv[i], "--no-firmware")) {
             use_firmware = false;
         } else if (!std::strcmp(argv[i], "--scan-all")) {
@@ -175,6 +197,26 @@ int main(int argc, char** argv)
     asha::win::set_tone(tone, tone_percent);
     if (tone) {
         std::printf("Signal de test 440 Hz active (curseur simule : %d %%).\n", tone_percent);
+    }
+    if (capture) {
+        if (tone) {
+            std::printf("--capture et --tone sont incompatibles.\n");
+            return 2;
+        }
+        if (cap_opts.max_volume_percent < 0) cap_opts.max_volume_percent = 0;
+        if (cap_opts.max_volume_percent > 100) cap_opts.max_volume_percent = 100;
+        if (cap_opts.fixed_volume_percent > cap_opts.max_volume_percent) {
+            cap_opts.fixed_volume_percent = cap_opts.max_volume_percent;
+        }
+        if (!asha::win::capture_start(cap_opts)) {
+            return 1;
+        }
+        asha::win::set_capture(true);
+        if (cap_opts.fixed_volume_percent >= 0) {
+            std::printf("Volume fixe : %d %% (plafond %d %%).\n", cap_opts.fixed_volume_percent, cap_opts.max_volume_percent);
+        } else {
+            std::printf("Volume ASHA = curseur Windows du peripherique capture (plafond %d %%).\n", cap_opts.max_volume_percent);
+        }
     }
 
     btstack_memory_init();
