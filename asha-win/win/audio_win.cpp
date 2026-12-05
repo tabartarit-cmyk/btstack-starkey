@@ -32,7 +32,13 @@ void set_tone(bool on, int percent)
     tone_on = on;
     if (!on) return;
     if (percent < 0) percent = 0;
-    if (percent > 100) percent = 100;
+    // Limite de securite pour le signal de test : le son part directement
+    // dans les aides auditives.
+    constexpr int tone_max_percent = 70;
+    if (percent > tone_max_percent) {
+        std::printf("Signal de test limite a %d %% par securite.\n", tone_max_percent);
+        percent = tone_max_percent;
+    }
     // Simule la position du curseur de volume Windows : 0 % = minimum
     // (silence), 100 % = maximum.
     const int16_t v = (int16_t)(ASHA_WIN_RANGE_MIN * (100 - percent) / 100);

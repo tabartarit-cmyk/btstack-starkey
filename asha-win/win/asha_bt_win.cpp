@@ -156,8 +156,13 @@ static void stats_timer_handler(btstack_timer_source_t* timer)
     btstack_run_loop_set_timer(timer, 5000);
     btstack_run_loop_add_timer(timer);
     // is_new_addr() ne compte que si --scan-all ; on compte toujours les rapports
-    std::printf("[scan] %u publicites recues, dont %u ASHA\n", scan_reports, scan_ha_reports);
-    std::fflush(stdout);
+    // Ne rien afficher si rien n'a change (apres la connexion des deux aides).
+    static unsigned last_reports = ~0u;
+    if (scan_reports != last_reports) {
+        std::printf("[scan] %u publicites recues, dont %u ASHA\n", scan_reports, scan_ha_reports);
+        std::fflush(stdout);
+        last_reports = scan_reports;
+    }
 }
 
 static btstack_timer_source_t shutdown_timer = {};
