@@ -435,7 +435,9 @@ void HearingAid::set_auto_pair_enabled(bool enabled)
 void HearingAid::start_scan()
 {
     if (connections_allowed) {
-        gap_set_scan_params(1, 0x0030, 0x0030, runtime_settings.get_full_set_paired() ? 1 : 0);
+        // asha-win : pas de filtre liste blanche dans le controleur (voir asha_bt_win.cpp,
+        // le filtrage des appareils appaires est fait cote hote).
+        gap_set_scan_params(1, 0x0030, 0x0030, 0);
         gap_start_scan();
     }
 }

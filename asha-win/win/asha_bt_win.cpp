@@ -13,6 +13,10 @@
 #include <btstack.h>
 #include <pico/time.h>
 
+extern "C" {
+#include "rijndael.h"
+}
+
 #include "asha_bt.hpp"
 #include "asha_comms.hpp"
 #include "asha_uuid.hpp"
@@ -109,6 +113,41 @@ static void note_scan_report(const AdvertisingReport& r)
                     (unsigned)r.address_type, (int)(int8_t)r.rssi, r.name.c_str(),
                     r.is_hearing_aid ? "  <-- ASHA" : "");
     }
+}
+
+// ---- filtrage des appareils appaires, cote hote --------------------------
+// Les aides utilisent des adresses privees changeantes (RPA). Le filtre par
+// liste blanche du controleur ne les reconnait que si le controleur gere la
+// resolution d'adresses (LL Privacy), ce qui n'est pas le cas de la puce
+// Realtek une fois son firmware charge. On resout donc l'adresse ici, avec les
+// IRK des appareils appaires : ah(IRK, prand) == hash.
+static bool rpa_matches_irk(const uint8_t* irk, const uint8_t* addr)
+{
+    uint8_t plain[16] = {};
+    plain[13] = addr[0];
+    plain[14] = addr[1];
+    plain[15] = addr[2];
+    uint32_t rk[RKLENGTH(KEYBITS)];
+    const int nrounds = rijndaelSetupEncrypt(rk, irk, KEYBITS);
+    uint8_t out[16];
+    rijndaelEncrypt(rk, nrounds, plain, out);
+    return out[13] == addr[3] && out[14] == addr[4] && out[15] == addr[5];
+}
+
+static bool is_bonded_addr(const bd_addr_t addr, bd_addr_type_t type)
+{
+    const bool is_rpa = (type == BD_ADDR_TYPE_LE_RANDOM) && ((addr[0] & 0xC0) == 0x40);
+    const int max_count = le_device_db_max_count();
+    for (int i = 0; i < max_count; ++i) {
+        int entry_type = BD_ADDR_TYPE_UNKNOWN;
+        bd_addr_t entry_addr = {};
+        sm_key_t irk = {};
+        le_device_db_info(i, &entry_type, entry_addr, irk);
+        if (entry_type == BD_ADDR_TYPE_UNKNOWN) continue;
+        if ((int)type == entry_type && std::memcmp(entry_addr, addr, 6) == 0) return true;
+        if (is_rpa && rpa_matches_irk(irk, addr)) return true;
+    }
+    return false;
 }
 
 static btstack_timer_source_t stats_timer = {};
@@ -269,6 +308,9 @@ static void hci_event_handler(PACKET_HANDLER_PARAMS)
 
             win::note_scan_report(report);
             if (HearingAid::is_addr_connected(report.address)) return;
+            // Jeu complet deja appaire : ne se reconnecter qu'aux appareils appaires.
+            if (runtime_settings.get_full_set_paired()
+                && !win::is_bonded_addr(report.address, report.address_type)) return;
             HearingAid::on_ad_report(report);
             break;
         case HCI_EVENT_META_GAP:
