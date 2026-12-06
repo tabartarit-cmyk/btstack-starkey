@@ -309,6 +309,8 @@ private:
     uint32_t zero_credits_cooldown = 0;
     uint32_t ready_stuck_ticks = 0;
     int8_t curr_vol = -128;
+    // asha-win : une ecriture de volume refusee (ATT/HCI occupe) est reessayee au tick suivant.
+    bool volume_resend = false;
 
     // Array to store current AudioControlPoint command packet
     std::array<uint8_t, 5> acp_cmd_packet = {};
@@ -391,7 +393,7 @@ private:
     void send_acp_stop();
     void finish_stop();
     void send_acp_status(uint8_t status);
-    void send_volume(int8_t volume);
+    bool send_volume(int8_t volume);
     void close_l2cap_for_recovery();
     void disconnect();
     void reset();

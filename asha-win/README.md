@@ -51,7 +51,9 @@ Un journal HCI complet est ecrit dans `hci_dump.pklg` (lisible avec Wireshark).
 `asha_audio.c` (ajout de `#include <stdint.h>`) et `hearing_aid.cpp` (le scan n'utilise plus
 la liste blanche du controleur : la puce Realtek avec firmware ne resout pas les
 adresses privees des aides ; le filtrage des appareils appaires est fait cote hote
-dans `win/asha_bt_win.cpp`, avec leurs IRK). `shim/` remplace quelques
+dans `win/asha_bt_win.cpp`, avec leurs IRK ; et l'envoi du volume, qui est maintenant
+reessaye si l'ecriture est refusee, ce qui arrivait toujours a la 2e aide car le transport
+USB est occupe par l'envoi vers la 1re). `shim/` remplace quelques
 en-tetes du SDK Pico. `win/` contient la colle : point d'entree, journal console
 a la place de la liaison serie, reglages persistants, signal de test.
 Licence : voir LICENCE (Pico-ASHA-Starkey) ; BTstack est sous licence BlueKitchen

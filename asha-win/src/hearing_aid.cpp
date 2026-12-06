@@ -1449,10 +1449,15 @@ bool HearingAid::process_audio()
                     }
                     // Send volume update if volume has changed
                     int8_t v = ha->rop.side() == Side::Left ? vol_l : vol_r;
-                    if (ha->curr_vol != v) {
-                        ha->curr_vol = v;
-                        // short_log(ha->conn_id, "USB L:%d R:%d", (int)usb_vol_l, (int)usb_vol_r);
-                        ha->send_volume(ha->curr_vol);
+                    if (ha->curr_vol != v || ha->volume_resend) {
+                        // asha-win : le volume n'est considere comme envoye que si
+                        // l'ecriture a reussi. Sinon (transport USB occupe par l'envoi
+                        // vers l'autre aide) on reessaie au tick suivant ; avant, le
+                        // volume de l'aide gauche restait fige apres un echec.
+                        if (ha->send_volume(v)) {
+                            ha->curr_vol = v;
+                            ha->volume_resend = false;
+                        }
                     }
                     if (ha->sync_hold) {
                         // Wait for the other aid's ASP start, so both begin together
@@ -1480,7 +1485,9 @@ bool HearingAid::process_audio()
                         // and ignore a stale one (silent ear after the first
                         // start). This also reports the volume over CDC in case
                         // the control app does not have the current value.
-                        ha->send_volume(ha->curr_vol);
+                        if (!ha->send_volume(ha->curr_vol)) {
+                            ha->volume_resend = true;   // asha-win : reessayer
+                        }
 
                         // add_event_to_buffer(ha->conn_id, )
                         ha->first_audio_send = false;
@@ -1867,7 +1874,7 @@ void HearingAid::send_acp_status(uint8_t status)
     }
 }
 
-void HearingAid::send_volume(int8_t volume)
+bool HearingAid::send_volume(int8_t volume)
 {
     using namespace comm;
 
@@ -1877,13 +1884,18 @@ void HearingAid::send_volume(int8_t volume)
                                                                              (uint8_t*)&volume);
     if (res != ERROR_CODE_SUCCESS) {
         //LOG_ERROR("%s: Sending volume failed with %s", get_side_str(), bt_err_str(res));
-        add_event_to_buffer(conn_id, EventPacket(EventType::AudioVolume, StatusType::BtstackStatus, res));
+        // asha-win : GATT_CLIENT_BUSY est transitoire et reessaye ; on ne le journalise pas.
+        if (res != GATT_CLIENT_BUSY) {
+            add_event_to_buffer(conn_id, EventPacket(EventType::AudioVolume, StatusType::BtstackStatus, res));
+        }
+        return false;
     } else {
         //LOG_INFO("%s: Volume changed to %d", get_side_str(), (int)volume);
         EventPacket ev_pkt(EventType::AudioVolume);
         ev_pkt.data.volume = volume;
         add_event_to_buffer(conn_id, ev_pkt);
     }
+    return true;
 }
 
 void HearingAid::close_l2cap_for_recovery()
@@ -1933,6 +1945,7 @@ void HearingAid::reset()
     psm = 0;
     battery_level = 0;
     curr_vol = -128;
+    volume_resend = false;
     credits = 0;
     zero_credits_cooldown = 0;
     ready_stuck_ticks = 0;
