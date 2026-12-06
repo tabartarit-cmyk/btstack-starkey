@@ -32,6 +32,8 @@ Le dossier `asha-win/` doit se trouver a la racine du depot BTstack.
     asha-win.exe --capture --volume N     volume fixe N % (ignore le curseur Windows)
     asha-win.exe --capture --max-volume N plafond du curseur (defaut 70 %)
     asha-win.exe --capture --follow-mute  le muet Windows coupe aussi les aides
+    asha-win.exe --dig-thr N      seuil d'attenuation numerique, en pas ASHA (ex. -123), enregistre
+    asha-win.exe --min-vol N      volume minimal, en pas ASHA (defaut -240), enregistre
     asha-win.exe --le-acl-len N   force la taille des fragments ACL LE (essai : 251)
 
 La cle doit utiliser le pilote WinUSB (Zadig). Branchez-la, lancez le

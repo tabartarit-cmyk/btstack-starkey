@@ -155,6 +155,9 @@ static void usage()
         "  --volume N  avec --capture : volume fixe N %% (ignore le curseur Windows).\n"
         "  --max-volume N  plafond du curseur, en %% (defaut 70).\n"
         "  --follow-mute   le muet Windows du peripherique coupe aussi les aides.\n"
+        "  --dig-thr N     seuil d'attenuation numerique, en pas ASHA (ex. -123 : volume le\n"
+        "                  plus bas audible sur vos aides). Enregistre dans le .tlv.\n"
+        "  --min-vol N     volume minimal, en pas ASHA (defaut -240). Enregistre aussi.\n"
         "  Pendant la capture : touches + / - (volume), m (muet), Ctrl-C (quitter).\n"
         "  --list-devices  liste les peripheriques de rendu et quitte.\n");
 }
@@ -179,6 +182,10 @@ int main(int argc, char** argv)
             if (i + 1 < argc && std::strncmp(argv[i + 1], "--", 2) != 0) {
                 cap_opts.device_filter = argv[++i];
             }
+        } else if (!std::strcmp(argv[i], "--dig-thr") && i + 1 < argc) {
+            asha::win::opt_dig_thr_steps = std::atoi(argv[++i]);
+        } else if (!std::strcmp(argv[i], "--min-vol") && i + 1 < argc) {
+            asha::win::opt_min_vol_steps = std::atoi(argv[++i]);
         } else if (!std::strcmp(argv[i], "--follow-mute")) {
             cap_opts.follow_mute = true;
         } else if (!std::strcmp(argv[i], "--volume") && i + 1 < argc) {

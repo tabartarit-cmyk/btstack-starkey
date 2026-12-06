@@ -9,6 +9,7 @@
 // Le reste (SM, GATT client, gestion des deux appareils) est identique.
 #include <cstdio>
 #include <cstring>
+#include <optional>
 
 #include <btstack.h>
 #include <pico/time.h>
@@ -86,6 +87,8 @@ namespace win
 {
 bool forget_pairings = false;
 bool scan_all = false;
+std::optional<int> opt_dig_thr_steps;
+std::optional<int> opt_min_vol_steps;
 
 // ---- diagnostic du scan ---------------------------------------------------
 static unsigned scan_reports = 0;
@@ -285,6 +288,21 @@ static void hci_event_handler(PACKET_HANDLER_PARAMS)
                 // Le TLV (appairages, reglages) est pret : charger les reglages.
                 runtime_settings.init();
                 usb_settings = runtime_settings.get_usb_settings();
+                if (win::opt_dig_thr_steps || win::opt_min_vol_steps) {
+                    USBSettings ns = usb_settings;
+                    if (win::opt_dig_thr_steps) ns.dig_thr = (int16_t)(*win::opt_dig_thr_steps * ASHA_USB_VOL_RES);
+                    if (win::opt_min_vol_steps) ns.min_vol = (int16_t)(*win::opt_min_vol_steps * ASHA_USB_VOL_RES);
+                    if (ns) {
+                        runtime_settings.set_usb_settings(ns);   // enregistre dans le .tlv
+                        usb_settings = ns;
+                    } else {
+                        std::printf("Reglages de volume invalides (seuil %d, minimum %d) : ignores.\n",
+                                    win::opt_dig_thr_steps.value_or(usb_settings.dig_thr / ASHA_USB_VOL_RES),
+                                    win::opt_min_vol_steps.value_or(usb_settings.min_vol / ASHA_USB_VOL_RES));
+                    }
+                }
+                std::printf("Volume : attenuation numerique sous %d, minimum %d (pas ASHA de 0,375 dB).\n",
+                            usb_settings.dig_thr / ASHA_USB_VOL_RES, usb_settings.min_vol / ASHA_USB_VOL_RES);
 
                 add_bonded_to_fal();
                 // Set connection parameters including connection interval
