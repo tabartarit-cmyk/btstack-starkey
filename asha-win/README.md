@@ -32,6 +32,8 @@ Le dossier `asha-win/` doit se trouver a la racine du depot BTstack.
     asha-win.exe --capture --volume N     volume fixe N % (ignore le curseur Windows)
     asha-win.exe --capture --max-volume N plafond du curseur (defaut 70 %)
     asha-win.exe --capture --follow-mute  le muet Windows coupe aussi les aides
+    asha-win.exe --latency N      tampon de capture en ms (defaut 40) : plus grand = plus robuste
+    asha-win.exe --no-boost       ne pas elever la priorite (diagnostic)
     asha-win.exe --dig-thr N      seuil d'attenuation numerique, en pas ASHA (ex. -123), enregistre
     asha-win.exe --min-vol N      volume minimal, en pas ASHA (defaut -240), enregistre
     asha-win.exe --le-acl-len N   force la taille des fragments ACL LE (essai : 251)
@@ -74,6 +76,17 @@ Pendant la capture : touches `+` / `-` (volume, 2 % par pression, dans la limite
 plafond), `m` (muet). Le muet Windows du peripherique est ignore par defaut (on peut
 ainsi couper les haut-parleurs sans couper les aides) ; `--follow-mute` le reprend.
 Chaque changement de volume est affiche (`[volume] ...`).
+
+## Regularite du son
+
+Au demarrage, le programme eleve sa priorite, desactive la limitation d'energie que
+Windows 11 applique aux programmes en arriere-plan et inscrit ses threads audio dans
+MMCSS ("Pro Audio"). Les lignes `[audio]` donnent le plus grand retard de la boucle
+principale et du thread de capture ; un retard superieur a 25 ms est signale a part.
+Si le programme est retarde, il saute le son en trop (message `retard absorbe`) au lieu
+de produire plusieurs paquets d'un coup, ce qui faisait redemarrer tout le flux.
+Ne cliquez pas dans la fenetre de la console : l'edition rapide de Windows y met le
+programme en pause (a desactiver dans Proprietes > Options de la console).
 
 ## Securite
 

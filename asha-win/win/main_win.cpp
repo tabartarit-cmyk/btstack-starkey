@@ -32,6 +32,7 @@ extern "C" {
 #include "asha_audio.h"
 #include "capture_win.hpp"
 #include "hearing_aid.hpp"
+#include "realtime_win.hpp"
 #include "win_glue.hpp"
 
 namespace asha
@@ -155,6 +156,9 @@ static void usage()
         "  --volume N  avec --capture : volume fixe N %% (ignore le curseur Windows).\n"
         "  --max-volume N  plafond du curseur, en %% (defaut 70).\n"
         "  --follow-mute   le muet Windows du peripherique coupe aussi les aides.\n"
+        "  --latency N     tampon de capture en ms (defaut 40, 20-300) : plus grand = plus\n"
+        "                  robuste aux ralentissements de l'ordinateur, mais plus de retard.\n"
+        "  --no-boost      ne pas elever la priorite du programme (diagnostic).\n"
         "  --dig-thr N     seuil d'attenuation numerique, en pas ASHA (ex. -123 : volume le\n"
         "                  plus bas audible sur vos aides). Enregistre dans le .tlv.\n"
         "  --min-vol N     volume minimal, en pas ASHA (defaut -240). Enregistre aussi.\n"
@@ -166,6 +170,7 @@ int main(int argc, char** argv)
 {
     bool tone = false;
     bool use_firmware = true;
+    bool boost = true;
     asha::win::CaptureOptions cap_opts;
     bool capture = false;
     int tone_percent = 30;
@@ -186,6 +191,10 @@ int main(int argc, char** argv)
             asha::win::opt_dig_thr_steps = std::atoi(argv[++i]);
         } else if (!std::strcmp(argv[i], "--min-vol") && i + 1 < argc) {
             asha::win::opt_min_vol_steps = std::atoi(argv[++i]);
+        } else if (!std::strcmp(argv[i], "--no-boost")) {
+            boost = false;
+        } else if (!std::strcmp(argv[i], "--latency") && i + 1 < argc) {
+            cap_opts.latency_ms = std::atoi(argv[++i]);
         } else if (!std::strcmp(argv[i], "--follow-mute")) {
             cap_opts.follow_mute = true;
         } else if (!std::strcmp(argv[i], "--volume") && i + 1 < argc) {
@@ -212,6 +221,10 @@ int main(int argc, char** argv)
 
     // Minuteries de 1 ms : indispensable pour la cadence audio de 20 ms.
     timeBeginPeriod(1);
+    if (boost) {
+        asha::win::boost_process();
+        asha::win::boost_audio_thread("principal");
+    }
 
     std::printf("asha-win : BTstack/windows-winusb\n");
 

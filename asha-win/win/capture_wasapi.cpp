@@ -15,8 +15,11 @@
 #include <string>
 #include <vector>
 
+#include <pico/time.h>
+
 #include "capture_ring.hpp"
 #include "capture_win.hpp"
+#include "realtime_win.hpp"
 #include "resampler.hpp"
 
 namespace asha::win
@@ -61,8 +64,8 @@ constexpr WORD k_WAVE_FORMAT_IEEE_FLOAT = 3;
 constexpr WORD k_WAVE_FORMAT_EXTENSIBLE = 0xFFFE;
 
 constexpr size_t ring_capacity = 16384;         // ~1 s a 16 kHz
-constexpr unsigned prefill_samples = 640;       // 40 ms avant de commencer a consommer
-constexpr unsigned max_level_samples = 1920;    // 120 ms : au-dela on rattrape la derive
+unsigned prefill_samples = 640;                 // 40 ms par defaut avant de commencer a consommer
+unsigned max_level_samples = 1920;              // 3x : au-dela on rattrape la derive
 
 SpscRing<PCMStereoSample, ring_capacity> g_ring;
 std::atomic<bool> g_stop{false};
@@ -75,6 +78,7 @@ std::atomic<int> g_manual_percent{-1};    // >= 0 : volume manuel (option --volu
 std::atomic<int> g_manual_mute{0};        // muet commande au clavier
 std::atomic<unsigned> g_underruns{0};
 std::atomic<unsigned> g_overruns{0};
+std::atomic<unsigned> g_max_gap_ms{0};
 HANDLE g_thread = nullptr;
 CaptureOptions g_opts;
 
@@ -161,6 +165,7 @@ int16_t to_i16(float v)
 
 DWORD WINAPI capture_thread(LPVOID)
 {
+    boost_audio_thread("capture");
     CoInitializeEx(nullptr, COINIT_MULTITHREADED);
 
     IMMDeviceEnumerator* en = nullptr;
@@ -222,8 +227,16 @@ DWORD WINAPI capture_thread(LPVOID)
         g_ready = true;
 
         DWORD last_vol_poll = 0;
+        uint64_t last_loop_us = time_us_64();
         while (!g_stop) {
             Sleep(4);
+
+            // Mesure des retards de ce thread (attendu : ~4 ms).
+            const uint64_t loop_us = time_us_64();
+            const unsigned gap_ms = (unsigned)((loop_us - last_loop_us) / 1000);
+            last_loop_us = loop_us;
+            unsigned prev = g_max_gap_ms.load();
+            while (gap_ms > prev && !g_max_gap_ms.compare_exchange_weak(prev, gap_ms)) {}
 
             UINT32 pkt = 0;
             while (SUCCEEDED(cap->GetNextPacketSize(&pkt)) && pkt > 0) {
@@ -310,6 +323,10 @@ void list_render_devices()
 bool capture_start(CaptureOptions const& opts)
 {
     g_opts = opts;
+    if (g_opts.latency_ms < 20) g_opts.latency_ms = 20;
+    if (g_opts.latency_ms > 300) g_opts.latency_ms = 300;
+    prefill_samples = (unsigned)g_opts.latency_ms * 16u;
+    max_level_samples = prefill_samples * 3u;
     g_manual_percent = opts.fixed_volume_percent;
     g_manual_mute = 0;
     g_slider_valid = false;
@@ -417,12 +434,21 @@ void capture_toggle_mute()
     g_manual_mute = g_manual_mute.load() ? 0 : 1;
 }
 
+void capture_resync()
+{
+    const size_t level = g_ring.size();
+    if (level > prefill_samples) {
+        g_ring.discard(level - prefill_samples);
+    }
+}
+
 CaptureStats capture_take_stats()
 {
     CaptureStats s;
     s.level_ms = (unsigned)(g_ring.size() / 16);
     s.underruns = g_underruns.exchange(0);
     s.overruns = g_overruns.exchange(0);
+    s.max_gap_ms = g_max_gap_ms.exchange(0);
     return s;
 }
 } // namespace asha::win

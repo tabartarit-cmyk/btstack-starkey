@@ -31,6 +31,10 @@ static uint64_t start_us = 0;
 static uint64_t produced_ms = 0;
 static uint64_t last_report_ms = 0;
 static unsigned max_catch_up = 0;
+static unsigned absorbed_events = 0;
+static uint64_t absorbed_ms = 0;
+static uint64_t last_tick_us = 0;
+static unsigned max_tick_gap_ms = 0;
 
 void set_tone(bool on, int percent)
 {
@@ -103,18 +107,37 @@ void audio_tick_1ms()
     if (!tone_on && !capture_on) return;
 
     const uint64_t now = time_us_64();
+    if (last_tick_us != 0) {
+        const unsigned gap_ms = (unsigned)((now - last_tick_us) / 1000);
+        if (gap_ms > max_tick_gap_ms) max_tick_gap_ms = gap_ms;
+        if (gap_ms >= 25) {
+            std::printf("[audio] boucle principale en retard de %u ms (a %.1f s)\n", gap_ms,
+                        (double)(now - start_us) / 1e6);
+        }
+    }
+    last_tick_us = now;
     if (start_us == 0) {
         start_us = now;
         produced_ms = 0;
     }
     const uint64_t due_ms = (now - start_us) / 1000;
 
-    // Trop de retard (> 100 ms) : on saute plutot que d'envoyer une rafale.
-    if (due_ms > produced_ms + 100) {
-        produced_ms = due_ms - 1;
+    // Une seule SDU (20 ms) a la fois : si le programme a ete retarde (clic, autre
+    // programme...), produire plus d'une SDU d'un coup fait croire au code du Pico que
+    // le flux a pris du retard, et il relance tout (coupure de plusieurs centaines de ms).
+    // On saute donc le surplus : un petit trou plutot qu'un redemarrage.
+    constexpr uint64_t max_burst_ms = 20;
+    if (due_ms > produced_ms + max_burst_ms) {
+        const uint64_t lost = due_ms - produced_ms - max_burst_ms;
+        produced_ms += lost;
+        ++absorbed_events;
+        absorbed_ms += lost;
+        if (capture_on) capture_resync();
+        std::printf("[audio] retard absorbe : %llu ms de son saute (a %.1f s)\n", (unsigned long long)lost,
+                    (double)(now - start_us) / 1e6);
     }
     unsigned n = 0;
-    while (produced_ms < due_ms && n < 40) {
+    while (produced_ms < due_ms && n < max_burst_ms) {
         if (capture_on) produce_captured_1ms(); else produce_1ms();
         ++produced_ms;
         ++n;
@@ -122,12 +145,14 @@ void audio_tick_1ms()
     if (n > max_catch_up) max_catch_up = n;
 
     if (produced_ms >= last_report_ms + 5000) {
-        std::printf("[audio] %llu ms produits en %.1f s (rattrapage max %u ms)",
-                    (unsigned long long)produced_ms, (double)(now - start_us) / 1e6, max_catch_up);
+        std::printf("[audio] %llu ms produits en %.1f s (retard max %u ms, rattrapage max %u ms, retards absorbes %u = %llu ms)",
+                    (unsigned long long)produced_ms, (double)(now - start_us) / 1e6, max_tick_gap_ms, max_catch_up,
+                    absorbed_events, (unsigned long long)absorbed_ms);
+        max_tick_gap_ms = 0;
         if (capture_on) {
             const CaptureStats st = capture_take_stats();
-            std::printf(" ; tampon %u ms, sous-alimentations %u, derives %u, silence %u ms",
-                        st.level_ms, st.underruns, st.overruns, (unsigned)silence_counter);
+            std::printf(" ; capture: retard max %u ms ; tampon %u ms, sous-alim. %u, derives %u, silence %u ms",
+                        st.max_gap_ms, st.level_ms, st.underruns, st.overruns, (unsigned)silence_counter);
         }
         std::printf("\n");
         std::fflush(stdout);

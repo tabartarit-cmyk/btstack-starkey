@@ -56,6 +56,7 @@ set(ASHA_SOURCES
     win/capture_wasapi.cpp
     win/comm_win.cpp
     win/led_win.cpp
+    win/realtime_win.cpp
     win/main_win.cpp
     win/runtime_settings_win.cpp
     win/shim_impl.cpp
