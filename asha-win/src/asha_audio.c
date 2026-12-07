@@ -234,7 +234,6 @@ uint32_t asha_audio_get_silence_ms()
     return ms;
 }
 
-
 bool asha_audio_get_pcm_streaming_enabled()
 {
     bool pcm = pcm_streaming;
