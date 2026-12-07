@@ -12,10 +12,36 @@
 
 #include "asha_audio.h"
 #include "capture_win.hpp"
+#include "sync_win.hpp"
 #include "win_glue.hpp"
 
 namespace asha::win
 {
+// Retard par canal (compensation gauche/droite) : le canal de l'aide qui recoit son
+// paquet en premier est retarde. Le retard cible est atteint progressivement
+// (1 echantillon toutes les 50 ms) pour rester inaudible.
+struct DelayLine {
+    int16_t buf[1024] = {};
+    unsigned pos = 0;
+    int cur = 0;
+    int target = 0;
+    unsigned slew = 0;
+    int16_t process(int16_t in)
+    {
+        buf[pos & 1023u] = in;
+        const int16_t out = buf[(pos - (unsigned)cur) & 1023u];
+        ++pos;
+        if (++slew >= 800u) {
+            slew = 0;
+            if (cur < target) ++cur;
+            else if (cur > target) --cur;
+        }
+        return out;
+    }
+};
+static DelayLine delay_left, delay_right;
+static uint32_t last_write_index = 0;
+
 static bool tone_on = false;
 static bool capture_on = false;
 static uint32_t silence_counter = 0;
@@ -54,6 +80,20 @@ void set_tone(bool on, int percent)
     asha_audio_set_curr_usb_vol(v, v, v);
 }
 
+static void encode_with_sync(struct PCMStereoSample* buf)
+{
+    for (unsigned i = 0; i < ASHA_PCM_PACKET_SIZE; ++i) {
+        buf[i].left = delay_left.process(buf[i].left);
+        buf[i].right = delay_right.process(buf[i].right);
+    }
+    asha_audio_encode_1ms_pcm(buf, ASHA_PCM_PACKET_SIZE);
+    const uint32_t wi = asha_audio_get_write_index();
+    if (wi != last_write_index) {                 // un paquet de 20 ms est pret
+        last_write_index = wi;
+        sync_note_sdu_ready(time_us_64());
+    }
+}
+
 static void produce_1ms()
 {
     struct PCMStereoSample buf[ASHA_PCM_PACKET_SIZE];
@@ -67,7 +107,7 @@ static void produce_1ms()
     }
     asha_audio_set_pcm_streaming_enabled(true);
     asha_audio_set_silence_ms(0);
-    asha_audio_encode_1ms_pcm(buf, ASHA_PCM_PACKET_SIZE);
+    encode_with_sync(buf);
 }
 
 void set_capture(bool on)
@@ -94,7 +134,7 @@ static void produce_captured_1ms()
     }
     asha_audio_set_pcm_streaming_enabled(silence_counter < silence_timeout_ms);
     asha_audio_set_silence_ms(silence_counter);
-    asha_audio_encode_1ms_pcm(buf, ASHA_PCM_PACKET_SIZE);
+    encode_with_sync(buf);
 
     int16_t vol;
     if (capture_get_volume(&vol)) {
@@ -116,6 +156,14 @@ void audio_tick_1ms()
         }
     }
     last_tick_us = now;
+    {
+        const SyncOutput so = sync_poll(now);
+        delay_left.target = (int)(so.delay_left_ms * 16.0 + 0.5);
+        delay_right.target = (int)(so.delay_right_ms * 16.0 + 0.5);
+        if (so.shift_ms > 0.0) {
+            start_us += (uint64_t)(so.shift_ms * 1000.0);   // retarde la production de paquets
+        }
+    }
     if (start_us == 0) {
         start_us = now;
         produced_ms = 0;

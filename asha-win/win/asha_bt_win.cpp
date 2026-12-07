@@ -23,6 +23,7 @@ extern "C" {
 #include "asha_uuid.hpp"
 #include "gatt_server.hpp"
 #include "hearing_aid.hpp"
+#include "sync_win.hpp"
 #include "win_glue.hpp"
 
 namespace asha
@@ -354,6 +355,18 @@ static void hci_event_handler(PACKET_HANDLER_PARAMS)
                 HearingAid::on_data_len_set(handle, rx_octets, rx_time, tx_octets, tx_time);
             }
             break;
+        case HCI_EVENT_NUMBER_OF_COMPLETED_PACKETS:
+        {
+            // Retour de tampon d'une liaison : sert a mesurer son rythme (synchronisation G/D)
+            const uint64_t t_us = time_us_64();
+            // octet 2 : nombre de liaisons ; puis, par liaison, poignee (2) et nombre de paquets (2)
+            const int n = size > 2 ? packet[2] : 0;
+            for (int i = 0; i < n && size >= 3 + 4 * (i + 1); ++i) {
+                win::sync_note_nocp((uint16_t)(little_endian_read_16(packet, 3 + 4 * i) & 0x0fff),
+                                    little_endian_read_16(packet, 5 + 4 * i), t_us);
+            }
+            break;
+        }
         case HCI_EVENT_DISCONNECTION_COMPLETE:
         {
             hci_con_handle_t handle = hci_event_disconnection_complete_get_connection_handle(packet);

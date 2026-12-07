@@ -244,6 +244,9 @@ struct HearingAid
     static void handle_gatt_notification(PACKET_HANDLER_PARAMS);
     static bool process_audio();
 
+    // asha-win : poignees de connexion des deux aides quand elles diffusent toutes les deux.
+    static bool get_stream_handles(hci_con_handle_t& left, hci_con_handle_t& right);
+
 private:
     /* GATT structures */
 

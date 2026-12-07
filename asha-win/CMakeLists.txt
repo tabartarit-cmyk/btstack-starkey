@@ -60,6 +60,7 @@ set(ASHA_SOURCES
     win/main_win.cpp
     win/runtime_settings_win.cpp
     win/shim_impl.cpp
+    win/sync_win.cpp
     win/usb_settings_win.cpp)
 
 # Construit BTstack + l'application. "suffix" distingue les variantes ;

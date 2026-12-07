@@ -33,6 +33,7 @@ Le dossier `asha-win/` doit se trouver a la racine du depot BTstack.
     asha-win.exe --capture --max-volume N plafond du curseur (defaut 70 %)
     asha-win.exe --capture --follow-mute  le muet Windows coupe aussi les aides
     asha-win.exe --latency N      tampon de capture en ms (defaut 40) : plus grand = plus robuste
+    asha-win.exe --no-auto-sync   desactive la compensation automatique gauche/droite
     asha-win.exe --no-boost       ne pas elever la priorite (diagnostic)
     asha-win.exe --dig-thr N      seuil d'attenuation numerique, en pas ASHA (ex. -123), enregistre
     asha-win.exe --min-vol N      volume minimal, en pas ASHA (defaut -240), enregistre
@@ -87,6 +88,15 @@ Si le programme est retarde, il saute le son en trop (message `retard absorbe`) 
 de produire plusieurs paquets d'un coup, ce qui faisait redemarrer tout le flux.
 Ne cliquez pas dans la fenetre de la console : l'edition rapide de Windows y met le
 programme en pause (a desactiver dans Proprietes > Options de la console).
+
+## Synchronisation gauche/droite
+
+Les deux liaisons Bluetooth ont leurs rendez-vous (evenements de connexion) decales d'une
+valeur quelconque entre 0 et 20 ms, et chaque aide joue son paquet des qu'elle le recoit :
+ce decalage s'entend entre les deux oreilles. Le programme mesure le rythme de chaque
+liaison (retours de tampon HCI), eloigne l'envoi des paquets d'un rendez-vous s'il en est
+trop proche, et retarde le son de l'aide qui recoit en premier (`[sync]` dans la console).
+Logique testee dans `tests/test_sync.cpp`. `--no-auto-sync` desactive tout cela.
 
 ## Securite
 

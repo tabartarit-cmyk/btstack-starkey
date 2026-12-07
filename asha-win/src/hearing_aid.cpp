@@ -1746,6 +1746,18 @@ bool HearingAid::start_blocked_by_other()
     return !credits_ok;
 }
 
+bool HearingAid::get_stream_handles(hci_con_handle_t& left, hci_con_handle_t& right)
+{
+    left = HCI_CON_HANDLE_INVALID;
+    right = HCI_CON_HANDLE_INVALID;
+    for (HearingAid* ha : hearing_aids) {
+        if (ha && ha->is_streaming()) {
+            (ha->rop.side() == Side::Left ? left : right) = ha->conn_handle;
+        }
+    }
+    return left != HCI_CON_HANDLE_INVALID && right != HCI_CON_HANDLE_INVALID;
+}
+
 void HearingAid::sync_window_reset()
 {
     sync_sum_us = 0U;

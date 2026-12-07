@@ -33,6 +33,7 @@ extern "C" {
 #include "capture_win.hpp"
 #include "hearing_aid.hpp"
 #include "realtime_win.hpp"
+#include "sync_win.hpp"
 #include "win_glue.hpp"
 
 namespace asha
@@ -159,6 +160,7 @@ static void usage()
         "  --latency N     tampon de capture en ms (defaut 40, 20-300) : plus grand = plus\n"
         "                  robuste aux ralentissements de l'ordinateur, mais plus de retard.\n"
         "  --no-boost      ne pas elever la priorite du programme (diagnostic).\n"
+        "  --no-auto-sync  desactive la compensation automatique du decalage gauche/droite.\n"
         "  --dig-thr N     seuil d'attenuation numerique, en pas ASHA (ex. -123 : volume le\n"
         "                  plus bas audible sur vos aides). Enregistre dans le .tlv.\n"
         "  --min-vol N     volume minimal, en pas ASHA (defaut -240). Enregistre aussi.\n"
@@ -191,6 +193,8 @@ int main(int argc, char** argv)
             asha::win::opt_dig_thr_steps = std::atoi(argv[++i]);
         } else if (!std::strcmp(argv[i], "--min-vol") && i + 1 < argc) {
             asha::win::opt_min_vol_steps = std::atoi(argv[++i]);
+        } else if (!std::strcmp(argv[i], "--no-auto-sync")) {
+            asha::win::sync_enable(false);
         } else if (!std::strcmp(argv[i], "--no-boost")) {
             boost = false;
         } else if (!std::strcmp(argv[i], "--latency") && i + 1 < argc) {
