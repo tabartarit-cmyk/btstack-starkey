@@ -35,6 +35,7 @@ extern "C" {
 #include "realtime_win.hpp"
 #include "sync_win.hpp"
 #include "win_glue.hpp"
+#include "logger_win.hpp"
 
 namespace asha
 {
@@ -64,7 +65,7 @@ static void packet_handler(uint8_t packet_type, uint16_t, uint8_t* packet, uint1
     switch (btstack_event_state_get_state(packet)) {
         case HCI_STATE_WORKING:
             gap_local_bd_addr(local_addr);
-            std::printf("BTstack up and running on %s.\n", bd_addr_to_str(local_addr));
+            asha::win::logf("BTstack up and running on %s.\n", bd_addr_to_str(local_addr));
             btstack_strcpy(tlv_db_path, sizeof(tlv_db_path), TLV_DB_PATH_PREFIX);
             btstack_strcat(tlv_db_path, sizeof(tlv_db_path), bd_addr_to_str_with_delimiter(local_addr, '-'));
             btstack_strcat(tlv_db_path, sizeof(tlv_db_path), TLV_DB_PATH_POSTFIX);
@@ -77,7 +78,8 @@ static void packet_handler(uint8_t packet_type, uint16_t, uint8_t* packet, uint1
             if (!shutdown_triggered) break;
             btstack_stdin_reset();
             asha::win::capture_stop();
-            std::printf("Au revoir.\n");
+            asha::win::logf("Au revoir.\n");
+            asha::win::log_stop();
             std::exit(0);
             break;
         default:
@@ -88,10 +90,11 @@ static void packet_handler(uint8_t packet_type, uint16_t, uint8_t* packet, uint1
 static void trigger_shutdown(void)
 {
     if (shutdown_triggered) {
-        std::printf("Ctrl-C a nouveau : arret immediat.\n");
+        asha::win::logf("Ctrl-C a nouveau : arret immediat.\n");
+        asha::win::log_stop();
         std::exit(1);
     }
-    std::printf("Ctrl-C : arret propre (ACP Stop, deconnexion)...\n");
+    asha::win::logf("Ctrl-C : arret propre (ACP Stop, deconnexion)...\n");
     shutdown_triggered = true;
     asha::win::request_shutdown();
 }
@@ -121,7 +124,7 @@ static bool setup_realtek_firmware()
 {
     FILE* f = std::fopen("rtl8761bu_fw", "rb");
     if (!f) {
-        std::printf("Realtek: fichier rtl8761bu_fw absent, pas de chargement de firmware.\n");
+        asha::win::logf("Realtek: fichier rtl8761bu_fw absent, pas de chargement de firmware.\n");
         return false;
     }
     std::fclose(f);
@@ -133,13 +136,13 @@ static bool setup_realtek_firmware()
     btstack_chipset_realtek_set_config_folder_path(".");
     hci_set_chipset(btstack_chipset_realtek_instance());
     hci_enable_custom_pre_init();
-    std::printf("Realtek: chargement du firmware active (rtl8761bu_fw).\n");
+    asha::win::logf("Realtek: chargement du firmware active (rtl8761bu_fw).\n");
     return true;
 }
 
 static void usage()
 {
-    std::printf(
+    asha::win::logf(
         "asha-win : envoi ASHA vers aides auditives via une cle USB (WinUSB)\n"
         "\n"
         "  asha-win.exe [--capture [NOM]] [--tone [POURCENT]] [--forget] [--scan-all] [--le-acl-len N]\n"
@@ -220,6 +223,8 @@ int main(int argc, char** argv)
         }
     }
 
+    asha::win::log_start();   // journal asynchrone (voir logger_win.hpp)
+
     // Prevent stdout buffering
     std::setvbuf(stdout, NULL, _IONBF, 0);
 
@@ -230,16 +235,16 @@ int main(int argc, char** argv)
         asha::win::boost_audio_thread("principal");
     }
 
-    std::printf("asha-win : BTstack/windows-winusb\n");
+    asha::win::logf("asha-win : BTstack/windows-winusb\n");
 
     asha_audio_init();
     asha::win::set_tone(tone, tone_percent);
     if (tone) {
-        std::printf("Signal de test 440 Hz active (curseur simule : %d %%).\n", tone_percent);
+        asha::win::logf("Signal de test 440 Hz active (curseur simule : %d %%).\n", tone_percent);
     }
     if (capture) {
         if (tone) {
-            std::printf("--capture et --tone sont incompatibles.\n");
+            asha::win::logf("--capture et --tone sont incompatibles.\n");
             return 2;
         }
         if (cap_opts.max_volume_percent < 0) cap_opts.max_volume_percent = 0;
@@ -252,9 +257,9 @@ int main(int argc, char** argv)
         }
         asha::win::set_capture(true);
         if (cap_opts.fixed_volume_percent >= 0) {
-            std::printf("Volume fixe : %d %% (plafond %d %%).\n", cap_opts.fixed_volume_percent, cap_opts.max_volume_percent);
+            asha::win::logf("Volume fixe : %d %% (plafond %d %%).\n", cap_opts.fixed_volume_percent, cap_opts.max_volume_percent);
         } else {
-            std::printf("Volume ASHA = curseur Windows du peripherique capture (plafond %d %%).\n", cap_opts.max_volume_percent);
+            asha::win::logf("Volume ASHA = curseur Windows du peripherique capture (plafond %d %%).\n", cap_opts.max_volume_percent);
         }
     }
 
@@ -265,7 +270,7 @@ int main(int argc, char** argv)
     const char* pklg_path = "hci_dump.pklg";
     hci_dump_windows_fs_open(pklg_path, HCI_DUMP_PACKETLOGGER);
     hci_dump_init(hci_dump_windows_fs_get_instance());
-    std::printf("Packet Log: %s\n", pklg_path);
+    asha::win::logf("Packet Log: %s\n", pklg_path);
 
     hci_init(hci_transport_usb_instance(), NULL);
 
@@ -281,7 +286,7 @@ int main(int argc, char** argv)
     btstack_stdin_window_register_ctrl_c_callback(&trigger_shutdown);
     if (capture) {
         btstack_stdin_setup(&key_handler);
-        std::printf("Touches : + / - volume, m muet, Ctrl-C quitter.\n");
+        asha::win::logf("Touches : + / - volume, m muet, Ctrl-C quitter.\n");
     }
 
     asha::win::bt_setup();

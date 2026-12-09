@@ -6,6 +6,7 @@
 #include <cstdio>
 
 #include "realtime_win.hpp"
+#include "logger_win.hpp"
 
 namespace asha::win
 {
@@ -39,9 +40,8 @@ void boost_process()
             throttle_ok = fn(GetCurrentProcess(), k_ProcessPowerThrottling, &st, sizeof st) != 0;
         }
     }
-    std::printf("Priorite : classe elevee %s ; limitation d'energie desactivee %s\n",
+    asha::win::logf("Priorite : classe elevee %s ; limitation d'energie desactivee %s\n",
                 prio_ok ? "OK" : "echec", throttle_ok ? "OK" : "non disponible");
-    std::fflush(stdout);
 }
 
 void boost_audio_thread(const char* label)
@@ -57,8 +57,7 @@ void boost_audio_thread(const char* label)
             mmcss_ok = fn(L"Pro Audio", &task) != nullptr;
         }
     }
-    std::printf("Thread %s : priorite haute %s, MMCSS Pro Audio %s\n", label, prio_ok ? "OK" : "echec",
+    asha::win::logf("Thread %s : priorite haute %s, MMCSS Pro Audio %s\n", label, prio_ok ? "OK" : "echec",
                 mmcss_ok ? "OK" : "non disponible");
-    std::fflush(stdout);
 }
 } // namespace asha::win

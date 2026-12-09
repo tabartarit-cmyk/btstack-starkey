@@ -14,6 +14,7 @@
 #include "capture_win.hpp"
 #include "sync_win.hpp"
 #include "win_glue.hpp"
+#include "logger_win.hpp"
 
 namespace asha::win
 {
@@ -71,7 +72,7 @@ void set_tone(bool on, int percent)
     // dans les aides auditives.
     constexpr int tone_max_percent = 70;
     if (percent > tone_max_percent) {
-        std::printf("Signal de test limite a %d %% par securite.\n", tone_max_percent);
+        asha::win::logf("Signal de test limite a %d %% par securite.\n", tone_max_percent);
         percent = tone_max_percent;
     }
     // Simule la position du curseur de volume Windows : 0 % = minimum
@@ -151,7 +152,7 @@ void audio_tick_1ms()
         const unsigned gap_ms = (unsigned)((now - last_tick_us) / 1000);
         if (gap_ms > max_tick_gap_ms) max_tick_gap_ms = gap_ms;
         if (gap_ms >= 25) {
-            std::printf("[audio] boucle principale en retard de %u ms (a %.1f s)\n", gap_ms,
+            asha::win::logf("[audio] boucle principale en retard de %u ms (a %.1f s)\n", gap_ms,
                         (double)(now - start_us) / 1e6);
         }
     }
@@ -181,7 +182,7 @@ void audio_tick_1ms()
         ++absorbed_events;
         absorbed_ms += lost;
         if (capture_on) capture_resync();
-        std::printf("[audio] retard absorbe : %llu ms de son saute (a %.1f s)\n", (unsigned long long)lost,
+        asha::win::logf("[audio] retard absorbe : %llu ms de son saute (a %.1f s)\n", (unsigned long long)lost,
                     (double)(now - start_us) / 1e6);
     }
     unsigned n = 0;
@@ -193,17 +194,16 @@ void audio_tick_1ms()
     if (n > max_catch_up) max_catch_up = n;
 
     if (produced_ms >= last_report_ms + 5000) {
-        std::printf("[audio] %llu ms produits en %.1f s (retard max %u ms, rattrapage max %u ms, retards absorbes %u = %llu ms)",
+        asha::win::logf("[audio] %llu ms produits en %.1f s (retard max %u ms, rattrapage max %u ms, retards absorbes %u = %llu ms)",
                     (unsigned long long)produced_ms, (double)(now - start_us) / 1e6, max_tick_gap_ms, max_catch_up,
                     absorbed_events, (unsigned long long)absorbed_ms);
         max_tick_gap_ms = 0;
         if (capture_on) {
             const CaptureStats st = capture_take_stats();
-            std::printf(" ; capture: retard max %u ms ; tampon %u ms, sous-alim. %u, derives %u, silence %u ms",
+            asha::win::logf(" ; capture: retard max %u ms ; tampon %u ms, sous-alim. %u, derives %u, silence %u ms",
                         st.max_gap_ms, st.level_ms, st.underruns, st.overruns, (unsigned)silence_counter);
         }
-        std::printf("\n");
-        std::fflush(stdout);
+        asha::win::logf("\n");
         last_report_ms = produced_ms;
         max_catch_up = 0;
     }

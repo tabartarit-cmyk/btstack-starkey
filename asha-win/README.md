@@ -98,6 +98,14 @@ liaison (retours de tampon HCI), eloigne l'envoi des paquets d'un rendez-vous s'
 trop proche, et retarde le son de l'aide qui recoit en premier (`[sync]` dans la console).
 Logique testee dans `tests/test_sync.cpp`. `--no-auto-sync` desactive tout cela.
 
+## Journal asynchrone
+
+Ecrire dans la console Windows bloque l'appelant une dizaine de ms. Toutes les messages passent
+donc par `logf()` (`win/logger_win.cpp`), qui met le texte en file ; un thread distinct l'ecrit.
+Sans cela, chaque ligne `[audio]`/`[sync]` retardait l'envoi d'un paquet et pouvait le faire
+arriver 20 ms plus tard sur une des deux aides. Le `retard max` de la boucle principale
+(ligne `[audio]`) doit maintenant rester nettement sous 10 ms.
+
 ## Securite
 
 Les aides auditives recoivent un son : testez toujours avec un volume

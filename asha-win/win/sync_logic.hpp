@@ -44,7 +44,7 @@ public:
             if (bins_[(size_t)i] > bins_[(size_t)m]) m = i;
         }
         double num = 0.0, den = 0.0;
-        for (int k = -2; k <= 2; ++k) {
+        for (int k = -3; k <= 3; ++k) {
             const double w = bins_[(size_t)((m + k + bins_n) % bins_n)];
             num += w * k;
             den += w;
@@ -54,7 +54,7 @@ public:
     }
 
 private:
-    static constexpr int bins_n = 40; // 0,5 ms
+    static constexpr int bins_n = 80; // 0,25 ms
     static constexpr double decay_ = 0.995;
     std::array<double, bins_n> bins_{};
     unsigned count_ = 0;

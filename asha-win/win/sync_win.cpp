@@ -7,6 +7,7 @@
 #include "hearing_aid.hpp"
 #include "sync_logic.hpp"
 #include "sync_win.hpp"
+#include "logger_win.hpp"
 
 namespace asha::win
 {
@@ -88,9 +89,8 @@ SyncOutput sync_poll(uint64_t now_us)
             out.shift_ms = plan.shift_ms;
             g_hist_sdu.reset();                              // la phase d'envoi va changer
             g_hold_until_us = now_us + 2000000ull;
-            std::printf("[sync] envoi decale de %.1f ms (attentes avant : G %.1f D %.1f ms)\n", plan.shift_ms,
+            asha::win::logf("[sync] envoi decale de %.1f ms (attentes avant : G %.1f D %.1f ms)\n", plan.shift_ms,
                         w_l, w_r);
-            std::fflush(stdout);
             return out;
         }
     }
@@ -101,7 +101,7 @@ SyncOutput sync_poll(uint64_t now_us)
     double t_r = d > 0.0 ? d : 0.0;
     if (t_l > 25.0) t_l = 25.0;
     if (t_r > 25.0) t_r = 25.0;
-    if (std::fabs(t_l - g_delay_left) > 0.5 || std::fabs(t_r - g_delay_right) > 0.5) {
+    if (std::fabs(t_l - g_delay_left) > 0.3 || std::fabs(t_r - g_delay_right) > 0.3) {
         g_delay_left = t_l;
         g_delay_right = t_r;
     }
@@ -110,9 +110,9 @@ SyncOutput sync_poll(uint64_t now_us)
 
     if (now_us - g_last_log_us >= 5000000ull) {
         g_last_log_us = now_us;
-        std::printf("[sync] liens : G %.1f D %.1f ms, envoi %.1f ms ; attentes G %.1f D %.1f ; retard applique G %.1f D %.1f ms\n",
-                    e_l, e_r, p, w_l, w_r, g_delay_left, g_delay_right);
-        std::fflush(stdout);
+        const double margin = (w_l < w_r ? w_l : w_r) - sync_c_ms;
+        asha::win::logf("[sync] liens : G %.1f D %.1f ms, envoi %.1f ms ; attentes G %.1f D %.1f ; marge %.1f ms ; retard applique G %.1f D %.1f ms\n",
+                        e_l, e_r, p, w_l, w_r, margin, g_delay_left, g_delay_right);
     }
     return out;
 }

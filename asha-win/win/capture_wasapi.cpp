@@ -21,6 +21,7 @@
 #include "capture_win.hpp"
 #include "realtime_win.hpp"
 #include "resampler.hpp"
+#include "logger_win.hpp"
 
 namespace asha::win
 {
@@ -177,8 +178,7 @@ DWORD WINAPI capture_thread(LPVOID)
     std::string chosen;
 
     auto fail = [&](const char* what, HRESULT hr) {
-        std::printf("Capture audio : %s (HRESULT 0x%08lx)\n", what, (unsigned long)hr);
-        std::fflush(stdout);
+        asha::win::logf("Capture audio : %s (HRESULT 0x%08lx)\n", what, (unsigned long)hr);
         g_failed = true;
     };
 
@@ -202,7 +202,7 @@ DWORD WINAPI capture_thread(LPVOID)
 
     if (g_opts.fixed_volume_percent < 0) {
         if (FAILED(dev->Activate(k_IID_IAudioEndpointVolume, CLSCTX_ALL, nullptr, (void**)&epv))) {
-            std::printf("Capture audio : curseur du peripherique illisible, volume manuel a 50 %% (touches + / -)\n");
+            asha::win::logf("Capture audio : curseur du peripherique illisible, volume manuel a 50 %% (touches + / -)\n");
             g_manual_percent = 50;
             epv = nullptr;
         }
@@ -218,9 +218,8 @@ DWORD WINAPI capture_thread(LPVOID)
         }
         const int bytes_per_sample = bits / 8;
 
-        std::printf("Capture audio : \"%s\" (%lu Hz, %d canaux, %d bits%s)\n", chosen.c_str(),
+        asha::win::logf("Capture audio : \"%s\" (%lu Hz, %d canaux, %d bits%s)\n", chosen.c_str(),
                     (unsigned long)wfx->nSamplesPerSec, channels, bits, is_float ? " flottant" : "");
-        std::fflush(stdout);
 
         StreamResampler rs((double)wfx->nSamplesPerSec, 16000.0);
         client->Start();
@@ -304,12 +303,12 @@ void list_render_devices()
         if (SUCCEEDED(en->EnumAudioEndpoints(eRender, DEVICE_STATE_ACTIVE, &coll))) {
             UINT n = 0;
             coll->GetCount(&n);
-            std::printf("Peripheriques de rendu actifs :\n");
+            asha::win::logf("Peripheriques de rendu actifs :\n");
             for (UINT i = 0; i < n; ++i) {
                 IMMDevice* dv = nullptr;
                 if (SUCCEEDED(coll->Item(i, &dv)) && dv) {
                     const std::string nm = friendly_name(dv);
-                    std::printf("  %s%s\n", nm.c_str(), nm == def ? "   <-- par defaut" : "");
+                    asha::win::logf("  %s%s\n", nm.c_str(), nm == def ? "   <-- par defaut" : "");
                     dv->Release();
                 }
             }
@@ -335,13 +334,13 @@ bool capture_start(CaptureOptions const& opts)
     g_failed = false;
     g_thread = CreateThread(nullptr, 0, capture_thread, nullptr, 0, nullptr);
     if (!g_thread) {
-        std::printf("Capture audio : impossible de creer le thread\n");
+        asha::win::logf("Capture audio : impossible de creer le thread\n");
         return false;
     }
     // attend l'initialisation (au plus 3 s)
     for (int i = 0; i < 300 && !g_ready && !g_failed; ++i) Sleep(10);
     if (g_failed || !g_ready) {
-        if (!g_failed) std::printf("Capture audio : delai d'initialisation depasse\n");
+        if (!g_failed) asha::win::logf("Capture audio : delai d'initialisation depasse\n");
         capture_stop();
         return false;
     }
@@ -412,9 +411,8 @@ bool capture_get_volume(int16_t* usb_vol)
     const int v = muted ? (int)ASHA_USB_VOL_MUTE : (int)((long)ASHA_WIN_RANGE_MIN * (1000 - milli) / 1000);
     if (v == last) return false;
     last = v;
-    std::printf("[volume] %s : %d %%%s (plafond %d %%)\n", source, milli / 10, muted ? ", MUET" : "",
+    asha::win::logf("[volume] %s : %d %%%s (plafond %d %%)\n", source, milli / 10, muted ? ", MUET" : "",
                 g_opts.max_volume_percent);
-    std::fflush(stdout);
     *usb_vol = (int16_t)v;
     return true;
 }

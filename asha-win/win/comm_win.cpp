@@ -8,6 +8,7 @@
 
 #include "asha_comms.hpp"
 #include "bt_status_err.hpp"
+#include "logger_win.hpp"
 
 namespace asha
 {
@@ -101,8 +102,7 @@ void add_event_to_buffer(uint16_t const conn_id, EventPacket const& e)
         std::strncat(status, r, sizeof status - std::strlen(status) - 1);
     }
 
-    std::printf("[%8.3f] aid#%u %s%s%s\n", now_s(), (unsigned)conn_id, name, detail, status);
-    std::fflush(stdout);
+    asha::win::logf("[%8.3f] aid#%u %s%s%s\n", now_s(), (unsigned)conn_id, name, detail, status);
 }
 
 void send_intro_packet(int8_t, uint16_t) {}
@@ -127,10 +127,9 @@ void send_advertising_packet(AdvertisingPacket const& ad)
     }
     if (n < 16) { std::memcpy(seen[n].addr, ad.addr, 6); seen[n].t = t; ++n; }
 print:
-    std::printf("[%8.3f] scan: appareil ASHA %02X:%02X:%02X:%02X:%02X:%02X type=%u rssi=%d nom=\"%.27s\"\n",
+    asha::win::logf("[%8.3f] scan: appareil ASHA %02X:%02X:%02X:%02X:%02X:%02X type=%u rssi=%d nom=\"%.27s\"\n",
                 t, ad.addr[0], ad.addr[1], ad.addr[2], ad.addr[3], ad.addr[4], ad.addr[5],
                 (unsigned)ad.addr_type, (int)(int8_t)ad.rssi, ad.name);
-    std::fflush(stdout);
 }
 
 bool get_cmd_packet(HeaderPacket&, CmdPacket&) { return false; }

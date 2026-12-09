@@ -25,6 +25,7 @@ extern "C" {
 #include "hearing_aid.hpp"
 #include "sync_win.hpp"
 #include "win_glue.hpp"
+#include "logger_win.hpp"
 
 namespace asha
 {
@@ -113,7 +114,7 @@ static void note_scan_report(const AdvertisingReport& r)
     ++scan_reports;
     if (r.is_hearing_aid) ++scan_ha_reports;
     if (scan_all && is_new_addr(r.address)) {
-        std::printf("scan: %s type=%u rssi=%d nom=\"%s\"%s\n", bd_addr_to_str(r.address),
+        asha::win::logf("scan: %s type=%u rssi=%d nom=\"%s\"%s\n", bd_addr_to_str(r.address),
                     (unsigned)r.address_type, (int)(int8_t)r.rssi, r.name.c_str(),
                     r.is_hearing_aid ? "  <-- ASHA" : "");
     }
@@ -163,8 +164,7 @@ static void stats_timer_handler(btstack_timer_source_t* timer)
     // Ne rien afficher si rien n'a change (apres la connexion des deux aides).
     static unsigned last_reports = ~0u;
     if (scan_reports != last_reports) {
-        std::printf("[scan] %u publicites recues, dont %u ASHA\n", scan_reports, scan_ha_reports);
-        std::fflush(stdout);
+        asha::win::logf("[scan] %u publicites recues, dont %u ASHA\n", scan_reports, scan_ha_reports);
         last_reports = scan_reports;
     }
 }
@@ -297,12 +297,12 @@ static void hci_event_handler(PACKET_HANDLER_PARAMS)
                         runtime_settings.set_usb_settings(ns);   // enregistre dans le .tlv
                         usb_settings = ns;
                     } else {
-                        std::printf("Reglages de volume invalides (seuil %d, minimum %d) : ignores.\n",
+                        asha::win::logf("Reglages de volume invalides (seuil %d, minimum %d) : ignores.\n",
                                     win::opt_dig_thr_steps.value_or(usb_settings.dig_thr / ASHA_USB_VOL_RES),
                                     win::opt_min_vol_steps.value_or(usb_settings.min_vol / ASHA_USB_VOL_RES));
                     }
                 }
-                std::printf("Volume : attenuation numerique sous %d, minimum %d (pas ASHA de 0,375 dB).\n",
+                asha::win::logf("Volume : attenuation numerique sous %d, minimum %d (pas ASHA de 0,375 dB).\n",
                             usb_settings.dig_thr / ASHA_USB_VOL_RES, usb_settings.min_vol / ASHA_USB_VOL_RES);
 
                 add_bonded_to_fal();
@@ -310,8 +310,7 @@ static void hci_event_handler(PACKET_HANDLER_PARAMS)
                 // by default. Values taken from Android
                 gap_set_connection_parameters(0x0030, 0x0030, asha_conn_interval, asha_conn_interval, asha_conn_latency, 100, 12, 12);
                 gap_local_bd_addr(local_addr);
-                std::printf("BTstack pret sur %s\n", bd_addr_to_str(local_addr));
-                std::fflush(stdout);
+                asha::win::logf("BTstack pret sur %s\n", bd_addr_to_str(local_addr));
                 if (win::forget_pairings || !runtime_settings.get_full_set_paired()) {
                     HearingAid::delete_pair();
                 }
