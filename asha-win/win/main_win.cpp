@@ -162,7 +162,10 @@ static void usage()
         "  --follow-mute   le muet Windows du peripherique coupe aussi les aides.\n"
         "  --latency N     tampon de capture en ms (defaut 40, 20-300) : plus grand = plus\n"
         "                  robuste aux ralentissements de l'ordinateur, mais plus de retard.\n"
-        "  --no-boost      ne pas elever la priorite du programme (diagnostic).\n"
+        "  --priority P    priorite du programme : idle (la plus basse), below, normal, above,\n"
+        "                  high (defaut). above et high desactivent aussi la limitation d'energie.\n"
+        "  --no-mmcss      n'inscrit pas les threads audio dans MMCSS (above/high).\n"
+        "  --no-boost      equivaut a --priority normal --no-mmcss.\n"
         "  --no-auto-sync  desactive la compensation automatique du decalage gauche/droite.\n"
         "  --dig-thr N     seuil d'attenuation numerique, en pas ASHA (ex. -123 : volume le\n"
         "                  plus bas audible sur vos aides). Enregistre dans le .tlv.\n"
@@ -175,7 +178,8 @@ int main(int argc, char** argv)
 {
     bool tone = false;
     bool use_firmware = true;
-    bool boost = true;
+    asha::win::Priority prio = asha::win::Priority::High;
+    bool mmcss = true;
     asha::win::CaptureOptions cap_opts;
     bool capture = false;
     int tone_percent = 30;
@@ -198,8 +202,16 @@ int main(int argc, char** argv)
             asha::win::opt_min_vol_steps = std::atoi(argv[++i]);
         } else if (!std::strcmp(argv[i], "--no-auto-sync")) {
             asha::win::sync_enable(false);
+        } else if (!std::strcmp(argv[i], "--priority") && i + 1 < argc) {
+            if (!asha::win::parse_priority(argv[++i], prio)) {
+                asha::win::logf("Priorite inconnue : %s (idle, below, normal, above, high)\n", argv[i]);
+                return 2;
+            }
+        } else if (!std::strcmp(argv[i], "--no-mmcss")) {
+            mmcss = false;
         } else if (!std::strcmp(argv[i], "--no-boost")) {
-            boost = false;
+            prio = asha::win::Priority::Normal;      // ancienne option : priorite normale
+            mmcss = false;
         } else if (!std::strcmp(argv[i], "--latency") && i + 1 < argc) {
             cap_opts.latency_ms = std::atoi(argv[++i]);
         } else if (!std::strcmp(argv[i], "--follow-mute")) {
@@ -230,10 +242,7 @@ int main(int argc, char** argv)
 
     // Minuteries de 1 ms : indispensable pour la cadence audio de 20 ms.
     timeBeginPeriod(1);
-    if (boost) {
-        asha::win::boost_process();
-        asha::win::boost_audio_thread("principal");
-    }
+    asha::win::boost_process(prio, mmcss);
 
     asha::win::logf("asha-win : BTstack/windows-winusb\n");
 

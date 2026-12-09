@@ -34,7 +34,9 @@ Le dossier `asha-win/` doit se trouver a la racine du depot BTstack.
     asha-win.exe --capture --follow-mute  le muet Windows coupe aussi les aides
     asha-win.exe --latency N      tampon de capture en ms (defaut 40) : plus grand = plus robuste
     asha-win.exe --no-auto-sync   desactive la compensation automatique gauche/droite
-    asha-win.exe --no-boost       ne pas elever la priorite (diagnostic)
+    asha-win.exe --priority P     priorite : idle (la plus basse), below, normal, above, high (defaut)
+    asha-win.exe --no-mmcss       n'utilise pas MMCSS (above/high)
+    asha-win.exe --no-boost       equivaut a --priority normal --no-mmcss
     asha-win.exe --dig-thr N      seuil d'attenuation numerique, en pas ASHA (ex. -123), enregistre
     asha-win.exe --min-vol N      volume minimal, en pas ASHA (defaut -240), enregistre
     asha-win.exe --le-acl-len N   force la taille des fragments ACL LE (essai : 251)
@@ -97,6 +99,8 @@ ce decalage s'entend entre les deux oreilles. Le programme mesure le rythme de c
 liaison (retours de tampon HCI), eloigne l'envoi des paquets d'un rendez-vous s'il en est
 trop proche, et retarde le son de l'aide qui recoit en premier (`[sync]` dans la console).
 Logique testee dans `tests/test_sync.cpp`. `--no-auto-sync` desactive tout cela.
+
+Chaque ligne `[audio]` indique aussi la charge processeur du programme (en % d'un coeur).
 
 ## Journal asynchrone
 

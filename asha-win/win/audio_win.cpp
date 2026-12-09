@@ -12,6 +12,7 @@
 
 #include "asha_audio.h"
 #include "capture_win.hpp"
+#include "realtime_win.hpp"
 #include "sync_win.hpp"
 #include "win_glue.hpp"
 #include "logger_win.hpp"
@@ -194,9 +195,9 @@ void audio_tick_1ms()
     if (n > max_catch_up) max_catch_up = n;
 
     if (produced_ms >= last_report_ms + 5000) {
-        asha::win::logf("[audio] %llu ms produits en %.1f s (retard max %u ms, rattrapage max %u ms, retards absorbes %u = %llu ms)",
+        asha::win::logf("[audio] %llu ms produits en %.1f s (retard max %u ms, rattrapage max %u ms, retards absorbes %u = %llu ms, CPU %.1f %% d'un coeur)",
                     (unsigned long long)produced_ms, (double)(now - start_us) / 1e6, max_tick_gap_ms, max_catch_up,
-                    absorbed_events, (unsigned long long)absorbed_ms);
+                    absorbed_events, (unsigned long long)absorbed_ms, cpu_usage_percent());
         max_tick_gap_ms = 0;
         if (capture_on) {
             const CaptureStats st = capture_take_stats();
